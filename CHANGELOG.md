@@ -1,3 +1,9 @@
+# v0.15.2（Burpエディタの割り込み例外を修正）
+
+- Burpがリクエストエディタの変更状態をバックグラウンドから確認したとき、Swingの画面スレッドを同期的に待たないようにした。
+- 編集中の平文はスレッド間で安全に参照できる形で保持し、`isModified()`と`getRequest()`から`invokeAndWait`を外した。
+- GitHubの`error.txt`に記録された`InterruptedException`の呼び出し経路を修正した。Token取得の成否は、修正版をBurpで再実行した際の診断出力で判断する。
+
 # v0.15.1（Token取得診断）
 
 - Currentが空のままになる場合に、Session handling actionの未実行、停止状態、Macro結果0件、Take Scope不一致、抽出失敗をExtension Outputで区別できるようにした。

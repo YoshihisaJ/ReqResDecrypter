@@ -21,8 +21,6 @@ import java.util.Locale;
 
 import java.util.concurrent.atomic.AtomicBoolean;
 
-import java.util.concurrent.atomic.AtomicReference;
-
 import javax.swing.JMenuItem;
 
 import javax.swing.JOptionPane;
@@ -34,6 +32,10 @@ import javax.swing.JScrollPane;
 import javax.swing.JTextArea;
 
 import javax.swing.SwingUtilities;
+
+import javax.swing.event.DocumentEvent;
+
+import javax.swing.event.DocumentListener;
 
 import com.example.burpaes.PayloadTransform.Location;
 
@@ -577,9 +579,29 @@ public final class AesBridgeExtension implements BurpExtension,HttpHandler,Sessi
 
     private final class PlainRequestEditor extends Editor implements ExtensionProvidedHttpRequestEditor {
 
-        final boolean editable;HttpRequestResponse message;BridgeHttp.Request base;BridgeRule rule;BridgeConfig snapshot;String original="";boolean valid=false;
+        final boolean editable;
 
-        PlainRequestEditor(boolean editable){this.editable=editable;}
+        volatile PlainRequestState state=PlainRequestState.empty();
+
+        volatile String currentText="";
+
+        PlainRequestEditor(boolean editable){
+
+            this.editable=editable;
+
+            text.getDocument().addDocumentListener(new DocumentListener(){
+
+                private void capture(){currentText=text.getText();}
+
+                public void insertUpdate(DocumentEvent event){capture();}
+
+                public void removeUpdate(DocumentEvent event){capture();}
+
+                public void changedUpdate(DocumentEvent event){capture();}
+
+            });
+
+        }
 
         public String caption(){return editable?"平文編集":"復号";}
 
@@ -587,11 +609,11 @@ public final class AesBridgeExtension implements BurpExtension,HttpHandler,Sessi
 
         public void setRequestResponse(HttpRequestResponse rr){onEdt(()->{
 
-            message=rr;valid=false;text.setEditable(false);original="";text.setText("");base=null;
+            state=PlainRequestState.invalid(rr);text.setEditable(false);text.setText("");
 
             if(rr==null)return;
 
-            try{snapshot=engine.config();base=model(rr.request());rule=snapshot==null?null:snapshot.matching(base);if(rule==null||rule.requestLocation==Location.NONE){status.setText("対象のリクエスト暗号化ルールがありません");return;}
+            try{BridgeConfig snapshot=engine.config();BridgeHttp.Request base=model(rr.request());BridgeRule rule=snapshot==null?null:snapshot.matching(base);if(rule==null||rule.requestLocation==Location.NONE){status.setText("対象のリクエスト暗号化ルールがありません");return;}
 
                 AesCodec codec=snapshot.crypto(rule,true);
 
@@ -601,9 +623,11 @@ public final class AesBridgeExtension implements BurpExtension,HttpHandler,Sessi
 
                 // Do not force decryption on a value that is clearly not ciphertext.
 
-                original=codec.isCiphertextShaped(selected)?engine.plaintext(base,rule,snapshot):selected;
+                String original=codec.isCiphertextShaped(selected)?engine.plaintext(base,rule,snapshot):selected;
 
-                text.setText(original);text.setCaretPosition(0);valid=true;text.setEditable(editable);
+                text.setText(original);text.setCaretPosition(0);
+
+                state=new PlainRequestState(rr,base,rule,snapshot,original,true);text.setEditable(editable);
 
                 status.setText("対象: "+rule.requestField+" / "+rule.requestProfile);
 
@@ -611,25 +635,49 @@ public final class AesBridgeExtension implements BurpExtension,HttpHandler,Sessi
 
         });}
 
-        public boolean isModified(){AtomicBoolean b=new AtomicBoolean();onEdt(()->b.set(editable&&valid&&!original.equals(text.getText())));return b.get();}
+        public boolean isModified(){
 
-        public HttpRequest getRequest(){AtomicReference<HttpRequest> result=new AtomicReference<>();onEdt(()->{
+            PlainRequestState current=state;String edited=currentText;
 
-            if(message==null)return;
+            return editable&&current.valid()&&!current.original().equals(edited);
 
-            if(!editable||!valid||original.equals(text.getText())){result.set(message.request());return;}
+        }
+
+        public HttpRequest getRequest(){
+
+            PlainRequestState current=state;if(current.message()==null)return null;
+
+            String edited=currentText;
+
+            if(!editable||!current.valid()||current.original().equals(edited))return current.message().request();
 
             try{
 
-                    result.set(apply(message.request(),engine.edit(base,snapshot,rule,text.getText())));
+                HttpRequest result=apply(current.message().request(),engine.edit(current.base(),current.snapshot(),current.rule(),edited));
 
-                    status.setText("暗号化済み");
+                SwingUtilities.invokeLater(()->{if(state==current)status.setText("暗号化済み");});
 
-                }
+                return result;
 
-            catch(RuntimeException ex){status.setText("送信遮断: "+BridgeEngine.safeError(ex));result.set(apply(message.request(),BridgeEngine.blockedPlaceholder(base)));}
+            }catch(RuntimeException ex){
 
-        });return result.get();}
+                SwingUtilities.invokeLater(()->{if(state==current)status.setText("送信遮断: "+BridgeEngine.safeError(ex));});
+
+                return apply(current.message().request(),BridgeEngine.blockedPlaceholder(current.base()));
+
+            }
+
+        }
+
+    }
+
+    private record PlainRequestState(HttpRequestResponse message,BridgeHttp.Request base,BridgeRule rule,
+
+        BridgeConfig snapshot,String original,boolean valid){
+
+        static PlainRequestState empty(){return invalid(null);}
+
+        static PlainRequestState invalid(HttpRequestResponse message){return new PlainRequestState(message,null,null,null,"",false);}
 
     }
 
