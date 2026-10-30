@@ -24,6 +24,8 @@ final class WorkflowRuntime {
     private final AtomicLong actionCalls=new AtomicLong();
     private volatile Activity activity=new Activity(0,0);
     private volatile Consumer<Activity> activityListener=ignored->{};
+    private volatile String macroStatus="Macro途中処理: 未開始";
+    private volatile Consumer<String> macroStatusListener=ignored->{};
 
     synchronized void configure(List<WorkflowTokenRules.Token> tokens,boolean enabled){
         List<WorkflowTokenRules.Token> copy=List.copyOf(tokens);
@@ -49,6 +51,10 @@ final class WorkflowRuntime {
 
     Activity activity(){return activity;}
 
+    void macroStatus(String value){
+        macroStatus=value;macroStatusListener.accept(value);
+    }
+
     void publish(Snapshot snapshot,String tokenId,TokenOps.Value value){
         if(snapshot.generation()!=generation.get())return;
         boolean present=snapshot.tokens().stream().anyMatch(t->t.enabled()&&t.id().equals(tokenId));
@@ -73,6 +79,11 @@ final class WorkflowRuntime {
     void setActivityListener(Consumer<Activity> value){
         activityListener=value==null?ignored->{}:value;
         activityListener.accept(activity);
+    }
+
+    void setMacroStatusListener(Consumer<String> value){
+        macroStatusListener=value==null?ignored->{}:value;
+        macroStatusListener.accept(macroStatus);
     }
 
     private void notifyListener(){listener.accept(new LinkedHashMap<>(current));}

@@ -97,6 +97,7 @@ public final class AesBridgeExtension implements BurpExtension,HttpHandler,Sessi
     private final BridgeEngine engine=new BridgeEngine();
 
     private final WorkflowRuntime workflowRuntime=new WorkflowRuntime();
+    private final MacroWorkflowRuntime macroWorkflowRuntime=new MacroWorkflowRuntime(workflowRuntime);
     private final AtomicBoolean macroTimingWarning=new AtomicBoolean();
     private final AtomicBoolean firstActionTrace=new AtomicBoolean();
 
@@ -162,6 +163,7 @@ public final class AesBridgeExtension implements BurpExtension,HttpHandler,Sessi
         api.userInterface().registerSuiteTab("ReqResDecrypter",ui.component());
 
         api.http().registerHttpHandler(this);
+        api.http().registerSessionHandlingAction(new MacroBeginAction());
         api.http().registerSessionHandlingAction(this);
 
         api.userInterface().registerContextMenuItemsProvider(this);
@@ -282,6 +284,16 @@ public final class AesBridgeExtension implements BurpExtension,HttpHandler,Sessi
 
     @Override public String name(){return "ReqResDecrypter Token Take / Update";}
 
+    private final class MacroBeginAction implements SessionHandlingAction {
+        @Override public String name(){return "ReqResDecrypter Macro Begin";}
+
+        @Override public ActionResult performAction(SessionHandlingActionData data){
+            if(!macroWorkflowRuntime.begin(engine.config(),data.annotations()))
+                failure("Macro途中処理を開始できません","拡張が停止中か、有効なワークフローがありません");
+            return ActionResult.actionResult(data.request(),data.annotations());
+        }
+    }
+
     /**
      * Burp calls this action once for the request being processed, after its Macro has completed.
      * Values are deliberately local to this invocation; Current is display-only and is never a
@@ -290,6 +302,7 @@ public final class AesBridgeExtension implements BurpExtension,HttpHandler,Sessi
     @Override public ActionResult performAction(SessionHandlingActionData data){
         HttpRequest original=data.request();
         List<HttpRequestResponse> exchanges=data.macroRequestResponses()==null?List.of():data.macroRequestResponses();
+        macroWorkflowRuntime.finish(data.annotations());
         workflowRuntime.actionObserved(exchanges.size());
         WorkflowRuntime.Snapshot snapshot=workflowRuntime.snapshot();
         WorkflowRuntime.Status workflowStatus=workflowRuntime.status();
@@ -412,9 +425,14 @@ public final class AesBridgeExtension implements BurpExtension,HttpHandler,Sessi
 
         try{
 
-            if(!relevant(request))return RequestToBeSentAction.continueWith(request);
+            BridgeHttp.Request before=model(request);
+            MacroWorkflowRuntime.RequestResult macro=macroWorkflowRuntime.beforeRequest(before,request.messageId(),request.annotations());
+            for(String problem:macro.problems())failure("Macro途中Token更新失敗",problem);
 
-            BridgeHttp.Request before=model(request);String tool=request.toolSource().toolType().toString();
+            if(!relevant(request))return RequestToBeSentAction.continueWith(
+                macro.request()==before?request:apply(request,macro.request()));
+
+            BridgeHttp.Request candidate=macro.request();
 
             // Intruder must supply a valid stage token; other Burp tools can send
 
@@ -424,7 +442,7 @@ public final class AesBridgeExtension implements BurpExtension,HttpHandler,Sessi
 
             boolean implicitPlain=toolType==ToolType.REPEATER||toolType==ToolType.PROXY||toolType==ToolType.SCANNER;
 
-            BridgeEngine.Outgoing result=engine.outgoing(before,request.messageId(),toolType==ToolType.PROXY,implicitPlain,toolType==ToolType.SCANNER);
+            BridgeEngine.Outgoing result=engine.outgoing(candidate,request.messageId(),toolType==ToolType.PROXY,implicitPlain,toolType==ToolType.SCANNER);
 
             if(result.blocked()){failure("送信遮断",result.error());return RequestToBeSentAction.drop();}
 
@@ -439,6 +457,9 @@ public final class AesBridgeExtension implements BurpExtension,HttpHandler,Sessi
     // must remain the server's response, including its real status and headers.
     @Override public ResponseReceivedAction handleHttpResponseReceived(HttpResponseReceived response){
         try{
+            MacroWorkflowRuntime.ResponseResult macro=macroWorkflowRuntime.afterResponse(response.messageId(),
+                model(response.initiatingRequest()),model(response));
+            for(String problem:macro.problems())failure("Macro途中Token取得失敗",problem);
             if(!engine.hasFlight(response.messageId()))
                 return ResponseReceivedAction.continueWith(response);
             BridgeHttp.Response wire=model(response);

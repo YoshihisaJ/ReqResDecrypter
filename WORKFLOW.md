@@ -1,6 +1,6 @@
 # Burp標準Macroとの連携
 
-ReqResDecrypter v0.15.3では、前処理通信の登録、順序、送信をBurp標準Macroに任せます。拡張の「ワークフロー」画面には、レスポンスなどから取得するTokenと、最終リクエストで更新する場所だけを登録します。
+ReqResDecrypter v0.15.4では、前処理通信の登録、順序、送信をBurp標準Macroに任せます。拡張の「ワークフロー」画面には、レスポンスなどから取得するTokenと、後続リクエストで更新する場所を登録します。
 
 ## 設定手順
 
@@ -8,9 +8,15 @@ ReqResDecrypter v0.15.3では、前処理通信の登録、順序、送信をBur
 
 次に、Settings → Sessions → Session handling rulesでルールを作ります。対象ツールはRepeaterとIntruderを選び、必要に応じてScannerを含めます。Proxyは対象に含めません。URL Scopeは、最初の確認ではInclude all URLsにします。
 
-ルールのActionでRun a macroを追加します。Macro設定内に「After running the macro, invoke a Burp extension action handler」があるBurpでは、これを有効にして`ReqResDecrypter Token Take / Update`を選びます。その選択肢がない場合は、Run a macroの直後に「Invoke a Burp extension」を追加し、同じActionを選びます。
+ルールのActionは次の順に並べます。
 
-送信後、ワークフロー画面上部が`Session action: 未実行`のままなら、拡張のToken処理まで届いていません。Sessions tracerを開き、その送信でルールが適用されたかを確認します。実行回数とMacro結果件数が表示されたら、拡張Actionの呼び出しまでは成功しています。
+1. Invoke a Burp extensionから`ReqResDecrypter Macro Begin`を選ぶ。
+2. Run a macroで対象Macroを実行する。
+3. `ReqResDecrypter Token Take / Update`を呼び出す。Macro設定内に「After running the macro, invoke a Burp extension action handler」があるBurpではそこで選び、ない場合はRun a macroの直後にInvoke a Burp extensionを追加する。
+
+BeginからFinishまでのTokenはMacro実行ごとに分離されます。1通信目のレスポンスがTake Scopeに一致すると値を取得し、2通信目以降がUpdate Scopeに一致すると、本文・HTTPヘッダー・URLの対象部分を送信前に更新します。
+
+送信後、ワークフロー画面上部が`Session action: 未実行`のままなら、拡張のToken処理まで届いていません。`Macro途中処理: 完了（Take 1件 / Update 1件）`のように表示されれば、Macro途中の取得と更新を拡張が実行できています。0件の場合はSessions tracerとTake / Update Scopeを確認します。
 
 ReqResDecrypterの「ワークフロー」画面ではAddを押し、Token Editorを開きます。
 

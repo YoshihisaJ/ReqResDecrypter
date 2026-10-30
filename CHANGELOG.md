@@ -1,3 +1,10 @@
+# v0.15.4（Macro途中のTake / Update）
+
+- Session handling ruleに`ReqResDecrypter Macro Begin`を追加し、Beginと既存のFinish Actionの間で実行されるMacro通信を実行ごとに管理するようにした。
+- 1通信目のレスポンスから取得したTokenを、後続通信の本文・HTTPヘッダー・URLへ送信前に反映する。
+- HTTPメッセージに識別用ヘッダーは追加せず、並行実行のTokenをスレッドごとに分離する。
+- ワークフロー画面にBegin、Take、Update、完了の到達状態を表示する。実Burpでのスレッド継続性と実通信は未確認。
+
 # v0.15.3（Session actionの実行状態を表示）
 
 - ワークフロー画面の上部に、Session handling actionの実行回数とBurpから渡されたMacro結果件数を表示するようにした。

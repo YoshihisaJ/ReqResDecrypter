@@ -1,10 +1,10 @@
-ReqResDecrypter v0.15.3
+ReqResDecrypter v0.15.4
 
-1. build/libs/ReqResDecrypter-0.15.3.jar をBurpへ読み込む。
+1. build/libs/ReqResDecrypter-0.15.4.jar をBurpへ読み込む。
 2. 暗号設定とAPIルールを登録し、「適用」を押す。
 3. Burp標準Macroを作成する。
 4. Session handling ruleをRepeater / Intruder向けに作成する。Proxyは対象にしない。
-5. Macro実行の後へ「ReqResDecrypter Token Take / Update」を追加する。
+5. Actionを「ReqResDecrypter Macro Begin」→Macro実行→「ReqResDecrypter Token Take / Update」の順にする。
 6. 拡張のワークフロー画面でTakeとUpdateをHistoryから選ぶ。
 
 Tokenを取得できなかった通信では、古い値を使わず、リクエストを変更しない。
