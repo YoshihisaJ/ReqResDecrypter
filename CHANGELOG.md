@@ -1,3 +1,9 @@
+# v0.15.3（Session actionの実行状態を表示）
+
+- ワークフロー画面の上部に、Session handling actionの実行回数とBurpから渡されたMacro結果件数を表示するようにした。
+- `Current`は従来どおり、実際に取得したToken値だけを表示する。
+- Burp側のSession handling ruleでMacro実行後に拡張Actionを呼び出す設定と、Sessions tracerによる確認手順を明記した。
+
 # v0.15.2（Burpエディタの割り込み例外を修正）
 
 - Burpがリクエストエディタの変更状態をバックグラウンドから確認したとき、Swingの画面スレッドを同期的に待たないようにした。

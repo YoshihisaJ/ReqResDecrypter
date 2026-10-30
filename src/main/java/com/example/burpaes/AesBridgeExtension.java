@@ -289,6 +289,8 @@ public final class AesBridgeExtension implements BurpExtension,HttpHandler,Sessi
      */
     @Override public ActionResult performAction(SessionHandlingActionData data){
         HttpRequest original=data.request();
+        List<HttpRequestResponse> exchanges=data.macroRequestResponses()==null?List.of():data.macroRequestResponses();
+        workflowRuntime.actionObserved(exchanges.size());
         WorkflowRuntime.Snapshot snapshot=workflowRuntime.snapshot();
         WorkflowRuntime.Status workflowStatus=workflowRuntime.status();
         if(snapshot.tokens().isEmpty()){
@@ -305,7 +307,6 @@ public final class AesBridgeExtension implements BurpExtension,HttpHandler,Sessi
         Map<String,TokenOps.Value> values=new LinkedHashMap<>();
         boolean intermediateUpdateObserved=false;
         try{
-            List<HttpRequestResponse> exchanges=data.macroRequestResponses()==null?List.of():data.macroRequestResponses();
             if(firstActionTrace.compareAndSet(false,true))
                 api.logging().logToOutput("Token actionを確認しました: Macro結果="+exchanges.size()
                     +"件、ワークフロー="+snapshot.tokens().size()+"件");

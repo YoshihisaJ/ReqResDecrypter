@@ -1,5 +1,6 @@
 package com.example.burpaes;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicReference;
 import static com.example.burpaes.PayloadTransform.Location;
 /** Required features + negative assertions for removed side effects. */
 public final class LeanRegressionTest {
@@ -29,6 +30,13 @@ public final class LeanRegressionTest {
         ok(engine.outgoing(intruder.request(),106,false).blocked(),"stopped Intruder stage blocked");
         ok(engine.outgoing(edited,107,false).blocked(),"stopped Repeater stage blocked");
         ok(engine.sessionCount()==0,"sessions invalidated on stop");
+        WorkflowRuntime runtime=new WorkflowRuntime();AtomicReference<WorkflowRuntime.Activity> activity=new AtomicReference<>();
+        runtime.setActivityListener(activity::set);
+        ok(activity.get().calls()==0&&activity.get().display().contains("未実行"),"session action starts visibly uncalled");
+        runtime.actionObserved(3);
+        ok(activity.get().calls()==1&&activity.get().macroResults()==3,"session action invocation and macro count are visible");
+        runtime.actionObserved(0);
+        ok(activity.get().calls()==2&&activity.get().macroResults()==0,"empty macro result is visible without relying on logs");
         engine.close();
         System.out.println("PASS: "+checks+" lean-feature assertions");
     }

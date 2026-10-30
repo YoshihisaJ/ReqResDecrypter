@@ -11,12 +11,19 @@ import java.util.function.Consumer;
 final class WorkflowRuntime {
     record Snapshot(long generation,List<WorkflowTokenRules.Token> tokens) {}
     record Status(boolean running,int configured,int enabled) {}
+    record Activity(long calls,int macroResults) {
+        String display(){return calls==0?"Session action: 未実行"
+            :"Session action: "+calls+"回実行 / Macro結果 "+macroResults+"件";}
+    }
 
     private final AtomicLong generation=new AtomicLong();
     private final ConcurrentHashMap<String,String> current=new ConcurrentHashMap<>();
     private volatile List<WorkflowTokenRules.Token> configured=List.of();
     private volatile boolean running;
     private volatile Consumer<Map<String,String>> listener=ignored->{};
+    private final AtomicLong actionCalls=new AtomicLong();
+    private volatile Activity activity=new Activity(0,0);
+    private volatile Consumer<Activity> activityListener=ignored->{};
 
     synchronized void configure(List<WorkflowTokenRules.Token> tokens,boolean enabled){
         List<WorkflowTokenRules.Token> copy=List.copyOf(tokens);
@@ -34,6 +41,13 @@ final class WorkflowRuntime {
         List<WorkflowTokenRules.Token> value=configured;
         return new Status(running,value.size(),(int)value.stream().filter(WorkflowTokenRules.Token::enabled).count());
     }
+
+    synchronized void actionObserved(int macroResults){
+        activity=new Activity(actionCalls.incrementAndGet(),Math.max(0,macroResults));
+        activityListener.accept(activity);
+    }
+
+    Activity activity(){return activity;}
 
     void publish(Snapshot snapshot,String tokenId,TokenOps.Value value){
         if(snapshot.generation()!=generation.get())return;
@@ -54,6 +68,11 @@ final class WorkflowRuntime {
     void setListener(Consumer<Map<String,String>> value){
         listener=value==null?ignored->{}:value;
         notifyListener();
+    }
+
+    void setActivityListener(Consumer<Activity> value){
+        activityListener=value==null?ignored->{}:value;
+        activityListener.accept(activity);
     }
 
     private void notifyListener(){listener.accept(new LinkedHashMap<>(current));}
