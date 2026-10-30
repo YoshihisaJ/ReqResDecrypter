@@ -1,3 +1,10 @@
+# v0.15.5（Take / Update通信の自動処理）
+
+- `Macro Begin`と`Token Take / Update`のSession handling actionを廃止し、実行開始・終了の設定を不要にした。
+- Proxy以外のHTTP通信を監視し、Take Scopeに一致するレスポンスから値を自動取得する。
+- Update Scopeに一致する後続リクエストの本文・HTTPヘッダー・URLを保持中の値で自動更新する。対象が暗号化されている場合は復号、置換、再暗号化を行う。
+- `Current`には最後に取得できた値だけを表示し、設定変更やReset後の古い値は使用しない。
+
 # v0.15.4（Macro途中のTake / Update）
 
 - Session handling ruleに`ReqResDecrypter Macro Begin`を追加し、Beginと既存のFinish Actionの間で実行されるMacro通信を実行ごとに管理するようにした。

@@ -1,4 +1,4 @@
-# ReqResDecrypter v0.15.4
+# ReqResDecrypter v0.15.5
 
 ReqResDecrypterは、Burp Suite上で暗号化されたAPIのリクエストとレスポンスを扱うためのMontoya拡張です。AESで暗号化された値をBurp内では平文として編集・診断し、送信前に再暗号化します。
 
@@ -12,7 +12,7 @@ export PATH="$JAVA_HOME/bin:$PATH"
 bash scripts/build-official.sh
 ```
 
-生成物は`build/libs/ReqResDecrypter-0.15.4.jar`です。ビルドは公式Montoya API 2026.7に対して行われます。
+生成物は`build/libs/ReqResDecrypter-0.15.5.jar`です。ビルドは公式Montoya API 2026.7に対して行われます。
 
 ## 基本設定
 
@@ -25,7 +25,7 @@ Repeater、Intruder、Scannerの暗号化・復号機能は、従来どおりAPI
 
 ## Burp標準Macroとの連携
 
-Tokenの取得と最終リクエストへの反映には、BurpのSession handling ruleを使います。詳しい設定は[WORKFLOW.md](WORKFLOW.md)を参照してください。
+Tokenの取得と反映は、Take / Update Scopeに一致するMacro通信をHTTPハンドラーが自動処理します。詳しい設定は[WORKFLOW.md](WORKFLOW.md)を参照してください。
 
 Macro通信は拡張から送信しません。識別用ヘッダーも追加しません。Token取得に失敗した場合は、前回値を使わず、対象リクエストを変更せずに送信処理へ戻します。
 

@@ -1,8 +1,5 @@
 package com.example.burpaes;
 import java.util.*;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.atomic.AtomicReference;
 import static com.example.burpaes.PayloadTransform.Location;
 /** Required features + negative assertions for removed side effects. */
 public final class LeanRegressionTest {
@@ -32,13 +29,7 @@ public final class LeanRegressionTest {
         ok(engine.outgoing(intruder.request(),106,false).blocked(),"stopped Intruder stage blocked");
         ok(engine.outgoing(edited,107,false).blocked(),"stopped Repeater stage blocked");
         ok(engine.sessionCount()==0,"sessions invalidated on stop");
-        WorkflowRuntime runtime=new WorkflowRuntime();AtomicReference<WorkflowRuntime.Activity> activity=new AtomicReference<>();
-        runtime.setActivityListener(activity::set);
-        ok(activity.get().calls()==0&&activity.get().display().contains("未実行"),"session action starts visibly uncalled");
-        runtime.actionObserved(3);
-        ok(activity.get().calls()==1&&activity.get().macroResults()==3,"session action invocation and macro count are visible");
-        runtime.actionObserved(0);
-        ok(activity.get().calls()==2&&activity.get().macroResults()==0,"empty macro result is visible without relying on logs");
+        WorkflowRuntime runtime=new WorkflowRuntime();
         WorkflowTokenRules.Scope take=new WorkflowTokenRules.Scope("https","api.example.com","443","/one",
             "\\\"token\\\":\\\"([^\\\"]+)\\\"","RESPONSE_BODY_REGEX","","",1,"");
         List<WorkflowTokenRules.Scope> updates=List.of(
@@ -47,47 +38,37 @@ public final class LeanRegressionTest {
             new WorkflowTokenRules.Scope("https","api.example.com","443","/next/*","\\\"token\\\":\\\"([^\\\"]+)\\\"","","BODY_REGEX","",1,""));
         WorkflowTokenRules.Token token=new WorkflowTokenRules.Token("macro-token","Macro Token","macroToken",true,
             WorkflowTokenRules.NONE,WorkflowTokenRules.NONE,List.of(take),updates);
-        runtime.configure(List.of(token),true);MacroWorkflowRuntime macro=new MacroWorkflowRuntime(runtime);
+        runtime.configure(List.of(token),true);WorkflowTrafficRuntime traffic=new WorkflowTrafficRuntime(runtime);
         BridgeHttp.Request first=AdversarialRegressionTest.request("/one","{}");
         BridgeHttp.Response firstResponse=new BridgeHttp.Response(200,List.of(new BridgeHttp.Header("Content-Type","application/json")),
             BridgeHttp.utf8("{\"token\":\"fresh\"}"));
-        ok(macro.begin(cfg),"macro begin accepts active workflow");
-        ok(macro.beforeRequest(first,201).active(),"first macro request binds to execution");
-        ok(macro.afterResponse(201,first,firstResponse).takes()==1,"first macro response takes token");
+        traffic.beforeRequest(first,201,cfg);
+        ok(traffic.afterResponse(201,first,firstResponse).takes()==1,"matching response automatically takes token");
         BridgeHttp.Request second=AdversarialRegressionTest.request("/next/old","{\"token\":\"old\"}")
             .withHeader("Authorization","Bearer old");
-        BridgeHttp.Request changed=macro.beforeRequest(second,202).request();
-        ok(changed.path().equals("/next/fresh"),"macro token updates URL");
-        ok(changed.header("Authorization").equals("Bearer fresh"),"macro token updates header");
-        ok(changed.text().equals("{\"token\":\"fresh\"}"),"macro token updates body");
-        macro.finish();
+        BridgeHttp.Request changed=traffic.beforeRequest(second,202,cfg).request();
+        ok(changed.path().equals("/next/fresh"),"stored token automatically updates URL");
+        ok(changed.header("Authorization").equals("Bearer fresh"),"stored token automatically updates header");
+        ok(changed.text().equals("{\"token\":\"fresh\"}"),"stored token automatically updates body");
 
-        MacroWorkflowRuntime switched=new MacroWorkflowRuntime(runtime);Object correlation=new Object();
-        ok(switched.begin(cfg,correlation),"macro begin accepts correlation identity");
-        AtomicReference<BridgeHttp.Request> switchedRequest=new AtomicReference<>();
-        Thread callbackThread=new Thread(()->{
-            switched.beforeRequest(first,250,correlation);switched.afterResponse(250,first,firstResponse);
-            switchedRequest.set(switched.beforeRequest(second,251,correlation).request());
-        });callbackThread.start();callbackThread.join();
-        ok(switchedRequest.get().text().contains("fresh"),"correlation identity survives callback thread switch");
-        Thread finishThread=new Thread(()->switched.finish(correlation));finishThread.start();finishThread.join();
-
-        MacroWorkflowRuntime concurrent=new MacroWorkflowRuntime(runtime);CountDownLatch ready=new CountDownLatch(2),go=new CountDownLatch(1);
-        Map<String,String> observed=new ConcurrentHashMap<>();List<Thread> threads=new ArrayList<>();
-        for(int i=0;i<2;i++){
-            int serial=i;String value=i==0?"alpha":"beta";
-            Thread thread=new Thread(()->{
-                concurrent.begin(cfg);int id=300+serial;concurrent.beforeRequest(first,id);
-                BridgeHttp.Response response=new BridgeHttp.Response(200,List.of(new BridgeHttp.Header("Content-Type","application/json")),
-                    BridgeHttp.utf8("{\"token\":\""+value+"\"}"));
-                concurrent.afterResponse(id,first,response);ready.countDown();
-                try{go.await();}catch(InterruptedException interrupted){Thread.currentThread().interrupt();throw new RuntimeException(interrupted);}
-                observed.put(value,concurrent.beforeRequest(second,400+serial).request().text());concurrent.finish();
-            });threads.add(thread);thread.start();
-        }
-        ready.await();go.countDown();for(Thread thread:threads)thread.join();
-        ok(observed.get("alpha").contains("alpha")&&!observed.get("alpha").contains("beta"),"parallel macro alpha stays isolated");
-        ok(observed.get("beta").contains("beta")&&!observed.get("beta").contains("alpha"),"parallel macro beta stays isolated");
+        WorkflowTokenRules.Scope encryptedTake=new WorkflowTokenRules.Scope("https","api.example.com","443","/api/test",
+            "\\\"token\\\":\\\"([^\\\"]+)\\\"","RESPONSE_BODY_REGEX","","",1,"");
+        WorkflowTokenRules.Scope encryptedUpdate=new WorkflowTokenRules.Scope("https","api.example.com","443","/api/test",
+            "\\\"token\\\":\\\"([^\\\"]+)\\\"","","BODY_REGEX","",1,"");
+        WorkflowTokenRules.Token encryptedToken=new WorkflowTokenRules.Token("encrypted-token","Encrypted Token","encryptedToken",true,
+            "default","default",List.of(encryptedTake),List.of(encryptedUpdate));
+        runtime.configure(List.of(encryptedToken),true);
+        BridgeHttp.Request encryptedFirst=AdversarialRegressionTest.encryptedRequest(Location.JSON_FIELD,"{\"seed\":true}",codec);
+        BridgeHttp.Response encryptedResponse=AdversarialRegressionTest.response(codec.encrypt("{\"token\":\"secret\"}"));
+        traffic.beforeRequest(encryptedFirst,203,cfg);
+        ok(traffic.afterResponse(203,encryptedFirst,encryptedResponse).takes()==1,"encrypted response is decrypted before automatic take");
+        BridgeHttp.Request encryptedSecond=AdversarialRegressionTest.encryptedRequest(Location.JSON_FIELD,"{\"token\":\"old\",\"keep\":1}",codec);
+        BridgeHttp.Request encryptedChanged=traffic.beforeRequest(encryptedSecond,204,cfg).request();
+        String encryptedPlain=codec.decrypt(CryptoEnvelope.selected(encryptedChanged.text(),Location.JSON_FIELD,"/data"));
+        ok(encryptedPlain.equals("{\"token\":\"secret\",\"keep\":1}"),"automatic update re-encrypts only the configured envelope");
+        runtime.reset(encryptedToken.id());
+        BridgeHttp.Request afterReset=traffic.beforeRequest(encryptedSecond,205,cfg).request();
+        ok(Arrays.equals(afterReset.body(),encryptedSecond.body()),"reset prevents reuse of the stored token");
         engine.close();
         System.out.println("PASS: "+checks+" lean-feature assertions");
     }

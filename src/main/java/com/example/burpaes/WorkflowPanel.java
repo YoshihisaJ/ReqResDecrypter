@@ -9,13 +9,11 @@ import java.util.Map;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
 import javax.swing.JButton;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingUtilities;
-import javax.swing.BoxLayout;
 import javax.swing.table.DefaultTableModel;
 
 /** The workflow list required by the product: Enabled / Name / Current and eight actions. */
@@ -26,8 +24,6 @@ final class WorkflowPanel {
         @Override public boolean isCellEditable(int row,int column){return column==0;}
     };
     private final JTable table=new JTable(model);
-    private final JLabel activity=new JLabel("Session action: 未実行");
-    private final JLabel macroActivity=new JLabel("Macro途中処理: 未開始");
     private final Supplier<BridgeConfig> crypto;
     private final Supplier<List<String>> profiles;
     private final WorkflowRuntime runtime;
@@ -56,9 +52,7 @@ final class WorkflowPanel {
             int row=event.getFirstRow();boolean enabled=Boolean.TRUE.equals(model.getValueAt(row,0));
             mutate(copy->{WorkflowTokenRules.Token old=copy.get(row);copy.set(row,old.withEnabled(enabled));});
         });
-        activity.setToolTipText("BurpのSessions tracerにも実行履歴がなければ、Session handling ruleのScopeとActionを確認してください");
-        JPanel state=new JPanel();state.setLayout(new BoxLayout(state,BoxLayout.Y_AXIS));state.add(activity);state.add(macroActivity);
-        root.add(state,BorderLayout.NORTH);root.add(new JScrollPane(table),BorderLayout.CENTER);
+        root.add(new JScrollPane(table),BorderLayout.CENTER);
         JPanel buttons=new JPanel(new FlowLayout(FlowLayout.LEFT));
         JButton add=new JButton("Add"),edit=new JButton("Edit"),remove=new JButton("Remove");
         JButton duplicate=new JButton("Duplicate"),reset=new JButton("Reset");
@@ -71,12 +65,9 @@ final class WorkflowPanel {
         for(JButton button:new JButton[]{add,edit,remove,duplicate,reset,up,down})buttons.add(button);
         root.add(buttons,BorderLayout.SOUTH);
         runtime.setListener(values->SwingUtilities.invokeLater(()->{current=values;refresh();}));
-        runtime.setActivityListener(value->SwingUtilities.invokeLater(()->activity.setText(value.display())));
-        runtime.setMacroStatusListener(value->SwingUtilities.invokeLater(()->macroActivity.setText(value)));
     }
 
     Component component(){return root;}
-    String activityText(){return activity.getText();}
     List<WorkflowTokenRules.Token> tokens(){return List.copyOf(tokens);}
     void setHistorySource(WorkflowHistorySource value){history=value==null?List::of:value;}
 
