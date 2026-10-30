@@ -10,6 +10,7 @@ import java.util.function.Consumer;
 /** Thread-safe live state for Token workflows. Values used for a request never live here. */
 final class WorkflowRuntime {
     record Snapshot(long generation,List<WorkflowTokenRules.Token> tokens) {}
+    record Status(boolean running,int configured,int enabled) {}
 
     private final AtomicLong generation=new AtomicLong();
     private final ConcurrentHashMap<String,String> current=new ConcurrentHashMap<>();
@@ -27,6 +28,11 @@ final class WorkflowRuntime {
 
     Snapshot snapshot(){
         return new Snapshot(generation.get(),running?configured:List.of());
+    }
+
+    Status status(){
+        List<WorkflowTokenRules.Token> value=configured;
+        return new Status(running,value.size(),(int)value.stream().filter(WorkflowTokenRules.Token::enabled).count());
     }
 
     void publish(Snapshot snapshot,String tokenId,TokenOps.Value value){

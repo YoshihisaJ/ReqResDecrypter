@@ -1,3 +1,8 @@
+# v0.15.1（Token取得診断）
+
+- Currentが空のままになる場合に、Session handling actionの未実行、停止状態、Macro結果0件、Take Scope不一致、抽出失敗をExtension Outputで区別できるようにした。
+- Token値そのものはログへ出さず、Macro件数と対象URL、設定したScopeだけを表示する。
+
 # v0.15.0（Burp標準Macro連携）
 
 - 拡張自身が前処理通信を送る旧ワークフローを削除し、MontoyaのSession handling actionを登録した。
