@@ -1,0 +1,133 @@
+## v0.15.0 Burp標準Macro連携の確認結果
+
+今回の実装では、Tokenを最終リクエストへ反映するときに、画面のCurrentや前回実行の値を参照しません。`SessionHandlingAction.performAction()`が呼ばれるたびに新しいローカル領域を作り、その回のMacro結果から取得できた値だけを使います。この構成により、複数のMacroが同時に動いても、別の実行で取得したTokenが混ざる経路をなくしました。
+
+Tokenの取得または更新に失敗した場合は、途中まで変更したリクエストを採用せず、Burpから渡された元のリクエストを返します。その後の暗号化処理で平文の送信を防ぐ既存の遮断処理は残しています。Resetや設定変更では世代番号を更新するため、すでに走っていた処理が遅れて完了してもCurrentを復活させません。
+
+ScannerのToken更新では、Intruderから作られた有効なStageが残っている場合に元リクエストを基準として使い、ScannerがToken箇所へ挿入したペイロードをToken更新で上書きしないようにしています。Stageがない通信や、Session handling rule自体が適用されないScanner通信については、Burp Professional版での確認が必要です。
+
+公開されているMontoya APIでは、Session handling actionへ渡されるMacro通信は実行済みです。そのため、拡張のTokenルールだけでMacro途中のリクエストを書き換えることはできません。途中でTokenを次のMacro通信へ渡す部分は、Burp Macro側の「Derive from prior response」を併用する設計です。ただし、暗号化されたMacro途中の通信が通常のHTTP handlerを通り、Burp側から復号済みレスポンスとして見えるかどうかは公式資料だけでは確定できません。最終リクエストへの反映は、Session handling action内でMacro結果を直接解析するため、途中通信がHTTP handlerを通らない場合でも実行できます。
+
+保存データについては、Currentを含めず、TokenルールだけをBurpプロジェクトへ保存します。旧形式の`workflow`内にある`tokenRules`は読み替えます。ワークフロー部分が壊れている場合はTokenルールを無効にし、暗号プロファイルとAPIルールだけを復元します。
+
+公式Montoya API 2026.7に対するコンパイルと、既存の暗号化・Intruder・Scanner回帰テストは成功しています。Burp Community版でのMacro通信と、Professional版でのScanner診断は未実施です。したがって、実際のUI表示、Sessions tracer、送信内容、Scannerの判定結果まで含めた受入確認は完了していません。
+
+---
+
+## v0.12.3 Proxy History注釈の取り扱い
+
+- HighlightColorとNotesはBurpのProxy Historyから読み取るだけで書き戻さない。新しいHistoryの表示・選択をしても元の通信への注釈は変更しない。
+- Notesは任意の機密情報を含み得る。表示用の列とツールチップ・検索条件でのみ使用し、Token Editorの設定JSONや前処理ペイロードへ自動で格納しない。
+- Historyの「更新」を行うまでは色やNotesは取得時点のスナップショット。Filterは表示のみで認可・送信制限を保証しない。
+
+---
+
+## v0.12.2 History Filterの扱い
+
+- Burp Target Scope内のみのチェックは専用Historyで表示する通信だけを絞る。送信可否の認可境界ではない。Scope外のAPIが選択される可能性は残るため、診断許可範囲と前処理の許可ホスト設定を別途確認すること。
+- Host・Method・Status・検索文字列はローカルで絞り込む。Filter操作によってProxy History自体を削除・書換えしない。
+- フィルタ用のScope情報はHistory読み込み時点のBurpの判定。BurpのScope設定変更後はHistoryの「更新」で取り直す。
+
+---
+
+## v0.12.1 ウィンドウ分離・有効化の安全性
+
+- 独立したモーダル画面間でのみHistoryの選択値を移動する。History表示中はScopeの編集中フィールドを直接変更しない。
+- 旧全体有効化チェックを隠しても、新規Token登録・明示的なEnabledオン時には内部ゲートを有効化する。従来無効だったプロジェクトを読み込んだだけでは有効化しない。
+- 実Burp環境でのモーダル子ウィンドウの操作・スキャン通信試験は未実施。
+
+---
+
+## v0.12.0 Token Editor / Historyスコープ
+
+- 専用Historyは既存Proxy Historyを読み取り、選択した通信の復号表示を一時的に生成する。元のHistoryやBurp Scannerの標準スコープを書き換えない。
+- Token EditorのTake/Updateは、Protocol／Host or IP range（完全ホスト・サブドメイン・IPv4 CIDR）／Port／File（パスGlob）の一致を確認して実行する。手動で広いScopeを指定した場合は、意図しない値の反映が起こり得るため診断許可範囲に限定する。
+- DecryptRuleとEncryptRuleは既存のAPIルールが指定する暗号対象位置だけを使用し、選択した鍵プロファイルで復号・再暗号化する。登録されていない鍵や暗号対象不明はエラーにする。
+- TokenはHistory上の選択位置から正規表現の取得グループを生成し、値そのものを固定しない。複数マッチ・マッチなし・不正なJSONやヘッダーの場合は最終Scanner通信を送信しない。
+- 取得値はScannerペイロードごとに分離して保持し、Resetは実行中の値を無効化する。Token Editorの削除やResetで前処理通信サンプルを一括削除することはない。
+- 前処理通信は対象Scopeに一致したScanner送信直前に再実行する。副作用、並列レース、認証の無効化、再送信を伴うAPIを含む場合は、少数ペイロード・低並列数で確認する。
+- Scope編集・Historyプレビューの実機GUI操作、8通信の前処理、暗号の混在、Intruder起点Scannerとの競合はローカルテストのみで、実Burpでの受入試験は未完了。
+
+---
+
+## v0.11.0 History選択型ルールの安全性
+
+- 復号ビューは暗号ルールとHistoryサンプルから計算し、Proxy History自体は書き換えない。設定後は送信前の論理リクエストに正規表現置換を適用し、元の暗号ルールで再暗号化する。
+- 選択範囲から生成した正規表現は、最初の1件にのみ一致し、同じ候補が複数あれば送信を遮断する。抽出はグループ1、置換はグループ1の領域だけを変更する。
+- HeaderのHost、Content-Length、Transfer-Encodingなどの予約項目をGUI置換対象から除外。改行を含むヘッダー置換も送信遮断する。
+- Historyのレスポンスサンプルは最大64KiB、Scanner対象リクエストサンプルも最大64KiBをプロジェクト設定に保存する。機微な値が含まれる場合があるため、Burpプロジェクトの機密管理が必要。
+- 選択型GUIでは表現できない正規表現や非テキスト通信は詳細画面で設定する。実際のBurp上でUIのドラッグ選択・長文・複数通信・Scanner連動を検証する必要がある。
+
+---
+
+## v0.10.0 ビジュアル設定UI
+
+- 編集用フォームは、既存の `WorkflowCatalog` / `WorkflowPlan` JSON形式へシリアライズしてから既存のバリデーションに通す。実行時のエンジン処理は変更しない。
+- 別プロファイル・別通信への切替時に編集内容を反映。数値、パス、変数、ヘッダー、名前の検証失敗は適用時に報告して前の有効設定を保持。
+- ワークフロープロファイルは原則無効状態で新規作成するため、編集中の仮設定は誤送信されない。
+- JSONインポートは明示操作のみで、全設定を検証してからGUIに読み込む。旧版の設定も読み込める。
+- 実際のBurpのSwingレンダリング・ユーザー操作・Scanner連動は引き続き未検証。ローカルSwing EDT/画面オフスクリーンテストを追加。
+
+---
+
+## v0.9.0 汎用ワークフローの脅威境界
+
+- Intruder起点の有効なSTAGEと既存の暗号設定の組み合わせにのみ前処理を適用。スコープに一致するワークフローが0件なら従来のScanner動作を実施。複数件なら送信遮断。
+- ワークフローは1回のScannerペイロードごとに変数を隔離。順序依存のある任意の前処理通信を実行後、元のScannerペイロードを保持して他のパラメータを変更。
+- 前処理の別ホストは `allowedHosts` に登録が必要。応答コード想定外、未定義変数、曖昧な抽出値、ホスト書き換え、ヘッダー改行を検出して送信遮断。
+- 同一ホストでも別ポート・別プロトコルを明示できる。これは操作者が許可範囲を管理する前提であり、PortSwiggerのターゲットScopeと同一の意味ではない。
+- 保存されたワークフローのHTTPヘッダーや本文に認証情報が含まれる場合がある。鍵・IVと同じくプロジェクト情報の保護が必要。
+- 前処理実行のタイミング／Burpのスキャンセッション処理やリダイレクト制御との相互作用は、公式APIコンパイルとモック環境だけでは確認できない。実Burpで要検証。
+
+---
+
+## v0.6.6 Scanner session handling
+
+Scannerが生成するリクエストは、暗号化済みのままセッション用ヘッダーを付与しない。設定再適用で破棄されたRepeater用SEALEDトークンがScannerへ引き継がれた場合は、現在のAPIルールに一致することを確認し、トークンを除いて暗号化データとして再評価する。Intruderの平文STAGEはセッションが必要なので、無効なら引き続き送信を遮断する。送受信のFlight管理は復号用に維持。Scope末尾の`.`および復号失敗のHEXエラーは、この変更では解決を保証しない。
+
+Scanner v0.6.5: Do not fabricate HTTP 502 on crypto decode failure; preserve actual wire response. Scanner-only Host header mutations and ciphertext-shaped fuzz bytes no longer trigger a local drop. Requests containing invalid plaintext/envelope structures may still be blocked. Real Burp integration and default insertion-point suppression are not verified.
+
+# ReqResDecrypter 0.6.0 制約・検証
+
+- `extensionData()` はプロジェクト単位の永続化に使用。鍵・IVもプロジェクトファイル内に保存するため共有・バックアップ時に注意。
+- 変更対象: `AesBridgeExtension.java`、`BridgeUi.java`、ビルド設定・ドキュメント・回帰テスト。
+- 設定を保存するのは適用・停止時のみ。未適用の編集は保存しない。
+- `restoreProjectSettings` はJSON形式・プロファイル・有効なルールを検証してから適用。復元失敗はHTTP変換を有効にしない。
+- 設定停止・拡張アンロード中のHTTP平文送信は防げない。旧版と同じ注意が必要。
+- ローカルのJCE暗号化、HTTPハンドラー、Intruder、Scanner模擬、Swing UI、永続化のテストは成功。
+- **公式Montoya APIでのビルドと実際のBurp Suite上での動作検証は未実施。** プレビューJARを正式導入前にテスト環境で確認すること。
+
+## v0.6.3 Scanner応答修正
+
+- 成功したActive Scanレスポンスは復号後のUTF-8のHTTPレスポンスを返す。
+- Active Scanの復号失敗・送信応答ID不一致は本文空のHTTP 502を返す。これは暗号文を通常のHTTP本文として誤解析させないためで、Scannerがその判定を必ずスキップする保証ではない。
+- 対象外リクエストやレスポンス暗号化なしのルールは変更しない。
+- Proxyレスポンスは暗号文を維持。Passive Scanやベースレスポンスの自動復号は未対応。
+
+## v0.6.4 Request mutation audit
+
+- Previous adapter rewrote all HTTP headers and called `withPath` even when the path was unchanged.
+- New adapter patches only actual path/body/header differences, with immutable Host/:authority and HTTP service.
+- Intentional Scanner hostname fuzzing (including a terminal dot) is not normalized.
+- Verified with local Montoya API signature fixtures, not Burp Suite itself.
+## v0.7.3: Intruder-defined Scanner insertion points
+
+- Only a valid, live, configuration-bound Intruder stage can authorize Scanner
+  re-encryption of the staged plaintext. The original stage rule/profile is
+  retained when Scanner mutates method/path; the actual TLS/host/port service
+  must remain unchanged. This can probe different paths on the same host, so
+  Burp Scanner's authorized scan scope remains the operator's responsibility.
+- If the encrypted query/form field name disappears, a changed name+value can
+  be recognized only if surrounding original query/form parameters are
+  byte-identical and the field boundary is unambiguous. Its value is encrypted
+  before send; ambiguous/multi-field relocation still fails closed.
+- Removal of the sole target form/query field is treated as a no-payload probe;
+  an unknown renamed field or unverified deletion is not silently forwarded.
+- No automated change to Burp Scanner scope or to `https://test.com`; the
+  origin of the observed Out of Scope item has not been reproduced.
+- The Scanner/Intruder state machine still shares `outgoing()`; complete
+  architectural isolation is outstanding. Local JCE and Montoya signature
+  fixture tests do not establish behavior in a real Burp Scanner session.
+
+---
+

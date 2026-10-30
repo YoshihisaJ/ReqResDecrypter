@@ -1,0 +1,8 @@
+.DS_Store
+.gradle/
+.idea/
+*.iml
+build/
+
+# Local implementation handoff; product requirements and audit documents remain tracked.
+HANDOFF_GPT.md

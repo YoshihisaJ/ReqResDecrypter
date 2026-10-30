@@ -1,0 +1,45 @@
+plugins { id 'java' }
+group = 'com.example'
+version = '0.15.0'
+repositories { mavenCentral() }
+dependencies {
+    // Official API. The verification/ signature fixtures are NOT part of this build.
+    compileOnly 'net.portswigger.burp.extensions:montoya-api:2026.7'
+}
+java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+tasks.withType(JavaCompile).configureEach { options.release = 17; options.encoding = 'UTF-8' }
+jar {
+    archiveBaseName = 'ReqResDecrypter'
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    manifest { attributes('Implementation-Title':'ReqResDecrypter',
+        'Implementation-Version':project.version,
+        'Main-Class':'com.example.burpaes.AesBridgeExtension',
+        'Build-API':'Official Montoya 2026.7') }
+}
+tasks.register('coreTest', JavaExec) {
+    dependsOn testClasses
+    mainClass = 'com.example.burpaes.AdversarialRegressionTest'
+    classpath = sourceSets.test.runtimeClasspath
+    jvmArgs '-Djava.awt.headless=true'
+}
+tasks.register('leanTest', JavaExec) {
+    dependsOn testClasses
+    mainClass = 'com.example.burpaes.LeanRegressionTest'
+    classpath = sourceSets.test.runtimeClasspath
+    jvmArgs '-Djava.awt.headless=true'
+}
+tasks.register('uiTest', JavaExec) {
+    dependsOn testClasses
+    mainClass = 'com.example.burpaes.UiRegressionTest'
+    classpath = sourceSets.test.runtimeClasspath
+    jvmArgs '-Djava.awt.headless=true'
+}
+
+tasks.register('queryIntruderTest', JavaExec) {
+    dependsOn testClasses
+    mainClass = 'com.example.burpaes.QueryIntruderRegressionTest'
+    classpath = sourceSets.test.runtimeClasspath
+    jvmArgs '-Djava.awt.headless=true'
+}
+
