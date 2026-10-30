@@ -19,8 +19,6 @@ import java.util.List;
 
 import java.util.Locale;
 
-import java.util.concurrent.atomic.AtomicBoolean;
-
 import javax.swing.JMenuItem;
 
 import javax.swing.JOptionPane;
@@ -64,10 +62,6 @@ import burp.api.montoya.http.message.HttpRequestResponse;
 import burp.api.montoya.http.message.requests.HttpRequest;
 
 import burp.api.montoya.http.message.responses.HttpResponse;
-import burp.api.montoya.http.sessions.ActionResult;
-import burp.api.montoya.http.sessions.SessionHandlingAction;
-import burp.api.montoya.http.sessions.SessionHandlingActionData;
-
 import burp.api.montoya.intruder.HttpRequestTemplate;
 
 import burp.api.montoya.scanner.audit.insertionpoint.AuditInsertionPoint;
@@ -92,13 +86,12 @@ import burp.api.montoya.ui.editor.extension.ExtensionProvidedHttpResponseEditor;
 
 /** Thin Montoya adapter. All representation decisions live in the regression-tested BridgeEngine. */
 
-public final class AesBridgeExtension implements BurpExtension,HttpHandler,SessionHandlingAction,AuditInsertionPointProvider,ContextMenuItemsProvider {
+public final class AesBridgeExtension implements BurpExtension,HttpHandler,AuditInsertionPointProvider,ContextMenuItemsProvider {
 
     private final BridgeEngine engine=new BridgeEngine();
 
     private final WorkflowRuntime workflowRuntime=new WorkflowRuntime();
     private final WorkflowTrafficRuntime workflowTrafficRuntime=new WorkflowTrafficRuntime(workflowRuntime);
-    private final AtomicBoolean firstActionTrace=new AtomicBoolean();
 
     private MontoyaApi api;
 
@@ -279,122 +272,6 @@ public final class AesBridgeExtension implements BurpExtension,HttpHandler,Sessi
 
     }
 
-    @Override public String name(){return "ReqResDecrypter Token Take / Update";}
-
-    /**
-     * Burp calls this action once for the request being processed, after its Macro has completed.
-     * Values are deliberately local to this invocation; Current is display-only and is never a
-     * source for a later request.
-     */
-    @Override public ActionResult performAction(SessionHandlingActionData data){
-        HttpRequest original=data.request();
-        List<HttpRequestResponse> exchanges=data.macroRequestResponses()==null?List.of():data.macroRequestResponses();
-        WorkflowRuntime.Snapshot snapshot=workflowRuntime.snapshot();
-        WorkflowRuntime.Status workflowStatus=workflowRuntime.status();
-        if(snapshot.tokens().isEmpty()){
-            failure("Token取得を開始できません",workflowStatus.running()
-                ?"有効なワークフローがありません（登録="+workflowStatus.configured()+"、有効="+workflowStatus.enabled()+"）"
-                :"ReqResDecrypterが停止中です。暗号設定とAPIルールを適用してください");
-            return ActionResult.actionResult(original,data.annotations());
-        }
-        BridgeConfig cfg=engine.config();
-        if(cfg==null){
-            failure("Token取得を開始できません","暗号設定が停止中です");
-            return ActionResult.actionResult(original,data.annotations());
-        }
-        Map<String,TokenOps.Value> values=new LinkedHashMap<>();
-        try{
-            if(firstActionTrace.compareAndSet(false,true))
-                api.logging().logToOutput("Token actionを確認しました: Macro結果="+exchanges.size()
-                    +"件、ワークフロー="+snapshot.tokens().size()+"件");
-            if(exchanges.isEmpty()){
-                failure("Token取得失敗","Macro結果が0件です。Session handling ruleでMacro実行の後に「"
-                    +name()+"」を配置してください");
-                return ActionResult.actionResult(original,data.annotations());
-            }
-            Map<String,Boolean> matchedScopes=new LinkedHashMap<>();
-            for(WorkflowTokenRules.Token token:snapshot.tokens())matchedScopes.put(token.id(),false);
-            for(HttpRequestResponse exchange:exchanges){
-                if(exchange==null||exchange.request()==null)continue;
-                BridgeHttp.Request request=model(exchange.request());
-                BridgeHttp.Response response=exchange.response()==null?null:model(exchange.response());
-                for(WorkflowTokenRules.Token token:snapshot.tokens()){
-                    if(!token.enabled())continue;
-                    boolean matched=false,succeeded=false;
-                    TokenOps.Value newest=null;
-                    for(WorkflowTokenRules.Scope scope:token.take()){
-                        if(!scope.matches(request))continue;
-                        matched=true;
-                        matchedScopes.put(token.id(),true);
-                        try{newest=TokenOps.take(request,response,scope,token.decryptRule(),cfg);succeeded=true;}
-                        catch(RuntimeException takeFailure){
-                            failure("Token取得失敗",token.name()+": "+BridgeEngine.safeError(takeFailure));
-                        }
-                    }
-                    if(matched){
-                        if(succeeded){values.put(token.id(),newest);workflowRuntime.publish(snapshot,token.id(),newest);}
-                        else values.remove(token.id());
-                    }
-                }
-            }
-
-            for(WorkflowTokenRules.Token token:snapshot.tokens()){
-                if(!token.enabled()||Boolean.TRUE.equals(matchedScopes.get(token.id())))continue;
-                failure("Token取得失敗",token.name()+": Macro結果のProtocol / Host / Port / FileがTake Scopeに一致しません。"
-                    +" Macro="+macroTargets(exchanges)+" / Take="+scopeTargets(token.take()));
-            }
-
-            BridgeHttp.Request wire=model(original),baseline=null;
-            if(wire.header(BridgeEngine.STAGE)!=null){
-                try{baseline=engine.workflowStage(wire).original();}
-                catch(RuntimeException unavailable){baseline=null;}
-            }
-            BridgeHttp.Request updated=wire;
-            boolean updateMatched=false;
-            for(WorkflowTokenRules.Token token:snapshot.tokens()){
-                if(!token.enabled())continue;
-                for(WorkflowTokenRules.Scope scope:token.update()){
-                    if(!scope.matches(wire))continue;
-                    updateMatched=true;
-                    TokenOps.Value value=values.get(token.id());
-                    if(value==null){
-                        failure("Token更新をスキップ",token.name()+": このMacro実行では値を取得できませんでした");
-                        return ActionResult.actionResult(original,data.annotations());
-                    }
-                    try{updated=TokenOps.update(updated,scope,value,token.encryptRule(),cfg,baseline);}
-                    catch(RuntimeException updateFailure){
-                        failure("Token更新失敗",token.name()+": "+BridgeEngine.safeError(updateFailure));
-                        return ActionResult.actionResult(original,data.annotations());
-                    }
-                }
-            }
-            if(!updateMatched)
-                failure("Token更新をスキップ","最終リクエストがUpdate Scopeに一致しません: "+wire.url());
-            return ActionResult.actionResult(updated==wire?original:apply(original,updated),data.annotations());
-        }catch(RuntimeException failure){
-            this.failure("Session handling action",BridgeEngine.safeError(failure));
-            return ActionResult.actionResult(original,data.annotations());
-        }
-    }
-
-    private static String macroTargets(List<HttpRequestResponse> exchanges){
-        LinkedHashSet<String> targets=new LinkedHashSet<>();
-        for(HttpRequestResponse exchange:exchanges){
-            if(exchange==null||exchange.request()==null)continue;
-            HttpRequest request=exchange.request();
-            targets.add((request.httpService().secure()?"https":"http")+"://"
-                +request.httpService().host()+":"+request.httpService().port()+request.pathWithoutQuery());
-        }
-        return String.join(", ",targets);
-    }
-
-    private static String scopeTargets(List<WorkflowTokenRules.Scope> scopes){
-        List<String> targets=new ArrayList<>();
-        for(WorkflowTokenRules.Scope scope:scopes)
-            targets.add(scope.protocol()+"://"+scope.host()+":"+scope.port()+scope.file());
-        return String.join(", ",targets);
-    }
-
     @Override public RequestToBeSentAction handleHttpRequestToBeSent(HttpRequestToBeSent request){
 
         try{
@@ -402,7 +279,7 @@ public final class AesBridgeExtension implements BurpExtension,HttpHandler,Sessi
             BridgeHttp.Request before=model(request);
             ToolType toolType=request.toolSource().toolType();
             WorkflowTrafficRuntime.RequestResult workflow=toolType==ToolType.PROXY
-                ?new WorkflowTrafficRuntime.RequestResult(before,List.of(),0)
+                ?new WorkflowTrafficRuntime.RequestResult(before,List.of())
                 :workflowTrafficRuntime.beforeRequest(before,request.messageId(),engine.config());
             for(String problem:workflow.problems())failure("Token自動更新失敗",problem);
 

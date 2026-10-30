@@ -1,4 +1,4 @@
-# ReqResDecrypter v0.15.6
+# ReqResDecrypter v0.15.7
 
 ReqResDecrypterは、Burp Suite上で暗号化されたAPIのリクエストとレスポンスを扱うためのMontoya拡張です。AESで暗号化された値をBurp内では平文として編集・診断し、送信前に再暗号化します。
 
@@ -12,7 +12,7 @@ export PATH="$JAVA_HOME/bin:$PATH"
 bash scripts/build-official.sh
 ```
 
-生成物は`build/libs/ReqResDecrypter-0.15.6.jar`です。ビルドは公式Montoya API 2026.7に対して行われます。
+生成物は`build/libs/ReqResDecrypter-0.15.7.jar`です。ビルドは公式Montoya API 2026.7に対して行われます。
 
 ## 基本設定
 

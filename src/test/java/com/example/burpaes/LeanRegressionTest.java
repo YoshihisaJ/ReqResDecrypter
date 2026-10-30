@@ -44,8 +44,13 @@ public final class LeanRegressionTest {
             BridgeHttp.utf8("{\"token\":\"fresh\"}"));
         traffic.beforeRequest(first,201,cfg);
         ok(traffic.afterResponse(201,first,firstResponse).takes()==1,"matching response automatically takes token");
+        traffic.beforeRequest(first,211,cfg);
+        ok(runtime.current().isEmpty(),"starting a new take invalidates the previous token immediately");
         BridgeHttp.Request second=AdversarialRegressionTest.request("/next/old","{\"token\":\"old\"}")
             .withHeader("Authorization","Bearer old");
+        ok(Arrays.equals(traffic.beforeRequest(second,212,cfg).request().body(),second.body()),
+            "pending take cannot reuse the previous token");
+        traffic.afterResponse(211,first,firstResponse);
         BridgeHttp.Request changed=traffic.beforeRequest(second,202,cfg).request();
         ok(changed.path().equals("/next/fresh"),"stored token automatically updates URL");
         ok(changed.header("Authorization").equals("Bearer fresh"),"stored token automatically updates header");
@@ -69,6 +74,37 @@ public final class LeanRegressionTest {
         runtime.reset(encryptedToken.id());
         BridgeHttp.Request afterReset=traffic.beforeRequest(encryptedSecond,205,cfg).request();
         ok(Arrays.equals(afterReset.body(),encryptedSecond.body()),"reset prevents reuse of the stored token");
+        traffic.beforeRequest(encryptedFirst,206,cfg);
+        runtime.reset(encryptedToken.id());
+        traffic.afterResponse(206,encryptedFirst,encryptedResponse);
+        ok(runtime.current().isEmpty(),"response started before reset cannot restore Current");
+
+        WorkflowTokenRules.Scope updateA=new WorkflowTokenRules.Scope("https","api.example.com","443","/next-a",
+            "\\\"token\\\":\\\"([^\\\"]+)\\\"","","BODY_REGEX","",1,"");
+        WorkflowTokenRules.Scope updateB=new WorkflowTokenRules.Scope("https","api.example.com","443","/next-b",
+            "\\\"token\\\":\\\"([^\\\"]+)\\\"","","BODY_REGEX","",1,"");
+        WorkflowTokenRules.Token tokenA=new WorkflowTokenRules.Token("token-a","Token A","tokenA",true,
+            WorkflowTokenRules.NONE,WorkflowTokenRules.NONE,List.of(take),List.of(updateA));
+        WorkflowTokenRules.Token tokenB=new WorkflowTokenRules.Token("token-b","Token B","tokenB",true,
+            WorkflowTokenRules.NONE,WorkflowTokenRules.NONE,List.of(take),List.of(updateB));
+        runtime.configure(List.of(tokenA,tokenB),true);
+        traffic.beforeRequest(first,207,cfg);traffic.afterResponse(207,first,firstResponse);
+        runtime.reset(tokenA.id());
+        ok(!runtime.current().containsKey(tokenA.id())&&runtime.current().get(tokenB.id()).equals("fresh"),
+            "reset removes only the selected Current value");
+        BridgeHttp.Request nextB=AdversarialRegressionTest.request("/next-b","{\"token\":\"old\"}");
+        ok(traffic.beforeRequest(nextB,208,cfg).request().text().equals("{\"token\":\"fresh\"}"),
+            "reset keeps other token values usable");
+        runtime.configure(List.of(tokenA,tokenB),true);
+        ok(runtime.current().isEmpty()&&Arrays.equals(traffic.beforeRequest(nextB,209,cfg).request().body(),nextB.body()),
+            "reapplying settings clears both displayed and usable values");
+
+        java.util.concurrent.atomic.AtomicLong clock=new java.util.concurrent.atomic.AtomicLong(1_000L);
+        WorkflowRuntime expiringRuntime=new WorkflowRuntime();expiringRuntime.configure(List.of(tokenA),true);
+        WorkflowTrafficRuntime expiringTraffic=new WorkflowTrafficRuntime(expiringRuntime,clock::get);
+        expiringTraffic.beforeRequest(first,210,cfg);clock.addAndGet(600_000_000_001L);
+        ok(expiringTraffic.afterResponse(210,first,firstResponse).takes()==0&&expiringRuntime.current().isEmpty(),
+            "expired pending response cannot publish a token");
         String generated=WorkflowSelection.expression("prefix-token-suffix",7,12);
         ok(generated.contains(".*?")&&!generated.contains("8192"),"selection regex uses a readable wildcard");
         ok(WorkflowSelection.unique(generated,"prefix-token-suffix","token"),"wildcard selection still captures only the selected value");

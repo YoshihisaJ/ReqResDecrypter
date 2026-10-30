@@ -1,6 +1,6 @@
-ReqResDecrypter v0.15.6
+ReqResDecrypter v0.15.7
 
-1. build/libs/ReqResDecrypter-0.15.6.jar をBurpへ読み込む。
+1. build/libs/ReqResDecrypter-0.15.7.jar をBurpへ読み込む。
 2. 暗号設定とAPIルールを登録し、「適用」を押す。
 3. Burp標準Macroを作成する。
 4. Session handling ruleをRepeater / Intruder向けに作成する。Proxyは対象にしない。

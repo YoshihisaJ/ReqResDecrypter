@@ -79,9 +79,6 @@ public final class AesCodec {
             throw new IllegalArgumentException("CTR/CFB/GCMではHEX_DOTは使えません。HEXまたはIV付き形式を選択してください");
     }
 
-    public String charsetName() { return charset.name(); }
-    public Algorithm algorithm() { return algorithm; }
-
     private static byte[] decodeKeyMaterial(String s,Format fmt,String label) {
         if(s==null||s.isEmpty())throw new IllegalArgumentException(label+"が未設定です");
         try {
@@ -132,10 +129,6 @@ public final class AesCodec {
             return (!algorithm.transformation.endsWith("PKCS5Padding") || parsed.data.length>0) && (!algorithm.blocks || parsed.data.length%algorithm.blockSize==0)
                 && (algorithm!=Algorithm.AES_GCM_NOPADDING || parsed.data.length>=16);
         }catch(RuntimeException e){return false;}
-    }
-    public boolean looksEncrypted(String candidate) {
-        try { return isCiphertextShaped(candidate) && decrypt(candidate)!=null; }
-        catch(RuntimeException e){return false;}
     }
     private byte[] crypt(int mode,byte[] data,byte[] localIv)throws GeneralSecurityException{
         Cipher cipher=Cipher.getInstance(algorithm.transformation);

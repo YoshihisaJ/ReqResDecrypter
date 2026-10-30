@@ -67,6 +67,7 @@ final class WorkflowHistoryTable {
             (base.getBlue()*64+accent.getBlue()*36)/100);
     }
 
+    @SuppressWarnings("serial")
     private static final class HighlightRenderer extends DefaultTableCellRenderer {
         private static final long serialVersionUID=1L;
         private final Supplier<List<WorkflowHistorySource.Item>> rows;

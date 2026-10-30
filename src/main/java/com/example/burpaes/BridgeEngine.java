@@ -18,34 +18,22 @@ public final class BridgeEngine {
     public record Slot(int startByte,int endByte){}
     /** Slot offsets are relative to request path (query), or the body (other locations). */
     public record Stage(BridgeHttp.Request request,PlainIntruderTemplate template,boolean slotsInPath,List<Slot> slots){}
-    public record Outgoing(BridgeHttp.Request request,String plaintext,String error,boolean handled){public boolean blocked(){return error!=null;}}
+    public record Outgoing(BridgeHttp.Request request,String error){public boolean blocked(){return error!=null;}}
     public record Incoming(BridgeHttp.Response response,String plaintext,String error){}
-    /** Authenticated original target and crypto rule for an Intruder-defined Scanner audit. */
-    public record WorkflowStage(BridgeHttp.Request original,BridgeRule rule,BridgeConfig config){}
     public BridgeConfig config(){return current;}
     public synchronized boolean hasFlight(int id){expire();return flights.containsKey(id);}
-    public synchronized void abandonFlight(int id){flights.remove(id);}
     public synchronized void apply(BridgeConfig cfg){current=cfg;sessions.clear();}
     /** Only rules currently applied are in scope. No historical rules accumulate. */
     public boolean isProtected(BridgeHttp.Request req){
         BridgeConfig cfg=current;
         return cfg!=null&&cfg.rules().stream().anyMatch(r->r.matches(req));
     }
-    public synchronized void clearSessions(){sessions.clear();}
     public synchronized int sessionCount(){expire();return sessions.size();}
     public synchronized void close(){current=null;sessions.clear();flights.clear();}
     private synchronized void expire(){long now=System.currentTimeMillis();sessions.entrySet().removeIf(e->now-e.getValue().created>SESSION_TTL);
         flights.entrySet().removeIf(e->now-e.getValue().created>FLIGHT_TTL);
     }
     public BridgeRule matching(BridgeHttp.Request r){BridgeConfig c=current;return c==null?null:c.matching(r);}
-    public synchronized WorkflowStage workflowStage(BridgeHttp.Request scanned){
-        expire();String token=scanned.header(STAGE);
-        Session session=token==null?null:sessions.get(token);
-        if(session==null||session.template==null||session.config!=current||current==null)
-            throw new IllegalArgumentException("WF-STAGE: 有効なIntruderからのScanner通信ではありません");
-        scannerStagedTarget(scanned,session);
-        return new WorkflowStage(session.original,session.rule,session.config);
-    }
     public String plaintext(BridgeHttp.Request req,BridgeRule r,BridgeConfig cfg){return CryptoEnvelope.requestPlain(req,r,cfg.crypto(r,true));}
     private synchronized String remember(BridgeConfig cfg,BridgeRule r,BridgeHttp.Request original,PlainIntruderTemplate template){
         expire();
@@ -185,9 +173,6 @@ public final class BridgeEngine {
         int end=outer.indexOf('&',at);
         return new int[]{at,end<0?outer.length():end};
     }
-    /** Identify the exact staged JSON field using its encoded JSON scaffold.
-     * Unlike a whole-query diff this also works when Scanner independently
-     * modifies a different URL/form parameter. */
     /** Locate only the encrypted field. Scanner is free to change unrelated query/form
      * values, so a whole-request diff is not a valid insertion-point algorithm.
      * The next ORIGINAL parameter name provides an anchor for malformed JSON probes.
@@ -470,7 +455,7 @@ public final class BridgeEngine {
             }else{
                 r=cfg==null?null:cfg.matching(request);
                 if(r==null){
-                    return new Outgoing(request,"",null,false);
+                    return new Outgoing(request,null);
                 }
                 // Scanner's native checks deliberately alter Host/authority headers.
                 // Match scope using the immutable connection service, not the
@@ -502,8 +487,8 @@ public final class BridgeEngine {
             }
             if(flights.size()>=MAX_FLIGHTS&&!flights.containsKey(id))throw new IllegalArgumentException("CB-LIMIT: 未完了通信が4096件に達しました。並列数を下げてください");
             flights.put(id,new Flight(cfg,r,proxy,System.currentTimeMillis()));
-            return new Outgoing(wire,plain,null,true);
-        }catch(RuntimeException e){return new Outgoing(null,plain,safeError(e),true);}
+            return new Outgoing(wire,null);
+        }catch(RuntimeException e){return new Outgoing(null,safeError(e));}
     }
     private static String ruleInput(BridgeHttp.Request request,BridgeRule r){
         return r.requestLocation==Location.QUERY_PARAM?request.query():request.text();
