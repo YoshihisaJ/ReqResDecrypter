@@ -69,6 +69,9 @@ public final class LeanRegressionTest {
         runtime.reset(encryptedToken.id());
         BridgeHttp.Request afterReset=traffic.beforeRequest(encryptedSecond,205,cfg).request();
         ok(Arrays.equals(afterReset.body(),encryptedSecond.body()),"reset prevents reuse of the stored token");
+        String generated=WorkflowSelection.expression("prefix-token-suffix",7,12);
+        ok(generated.contains(".*?")&&!generated.contains("8192"),"selection regex uses a readable wildcard");
+        ok(WorkflowSelection.unique(generated,"prefix-token-suffix","token"),"wildcard selection still captures only the selected value");
         engine.close();
         System.out.println("PASS: "+checks+" lean-feature assertions");
     }

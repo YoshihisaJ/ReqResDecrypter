@@ -2,7 +2,7 @@ package com.example.burpaes;
 
 import java.awt.BorderLayout;
 import java.awt.Component;
-import java.awt.FlowLayout;
+import java.awt.GridLayout;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -53,7 +53,7 @@ final class WorkflowPanel {
             mutate(copy->{WorkflowTokenRules.Token old=copy.get(row);copy.set(row,old.withEnabled(enabled));});
         });
         root.add(new JScrollPane(table),BorderLayout.CENTER);
-        JPanel buttons=new JPanel(new FlowLayout(FlowLayout.LEFT));
+        JPanel buttons=new JPanel(new GridLayout(0,1,4,4));
         JButton add=new JButton("Add"),edit=new JButton("Edit"),remove=new JButton("Remove");
         JButton duplicate=new JButton("Duplicate"),reset=new JButton("Reset");
         JButton up=new JButton("Up"),down=new JButton("Down");
@@ -63,7 +63,7 @@ final class WorkflowPanel {
         reset.addActionListener(e->{int row=row();if(row>=0)runtime.reset(tokens.get(row).id());});
         up.addActionListener(e->move(-1));down.addActionListener(e->move(1));
         for(JButton button:new JButton[]{add,edit,remove,duplicate,reset,up,down})buttons.add(button);
-        root.add(buttons,BorderLayout.SOUTH);
+        root.add(buttons,BorderLayout.WEST);
         runtime.setListener(values->SwingUtilities.invokeLater(()->{current=values;refresh();}));
     }
 

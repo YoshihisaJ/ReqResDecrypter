@@ -1,3 +1,8 @@
+# v0.15.6（ワークフロー操作ボタンの縦配置）
+
+- Add / Edit / Remove / Duplicate / Reset / Up / Downを、ワークフロー一覧の左側へ縦一列で配置した。
+- Historyの選択範囲から生成する正規表現を、`.{0,8192}?`ではなく`.*?`で表示するようにした。
+
 # v0.15.5（Take / Update通信の自動処理）
 
 - `Macro Begin`と`Token Take / Update`のSession handling actionを廃止し、実行開始・終了の設定を不要にした。

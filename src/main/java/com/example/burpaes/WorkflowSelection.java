@@ -115,7 +115,7 @@ final class WorkflowSelection {
         for(int distance:new int[]{8,16,32,64,128}){
             String left=context.substring(Math.max(0,start-distance),start);
             String right=context.substring(end,Math.min(context.length(),end+distance));
-            String regex=Pattern.quote(left)+"(?s:(.{"+(right.isEmpty()?"1":"0")+",8192}"+(right.isEmpty()?"":"?")+"))"
+            String regex=Pattern.quote(left)+(right.isEmpty()?"(?s:(.+))":"(?s:(.*?))")
                 +Pattern.quote(right)+(right.isEmpty()?"$":"");
             if(regex.length()<=512&&unique(regex,context,original))return regex;
         }

@@ -18,10 +18,10 @@ try {
     $Sources = @(Get-ChildItem -Path "src/main/java" -Filter *.java -Recurse | ForEach-Object { $_.FullName })
     & javac --release 17 -Xlint:all -encoding UTF-8 -cp $MontoyaJar -d "build/official-classes" @Sources
     if ($LASTEXITCODE -ne 0) { throw "公式APIでのコンパイルに失敗しました。JDK 21とエラーを確認してください。" }
-    $Manifest = "Manifest-Version: 1.0`nMain-Class: com.example.burpaes.AesBridgeExtension`nImplementation-Version: 0.15.5`nBuild-API: Official Montoya 2026.7`n`n"
+    $Manifest = "Manifest-Version: 1.0`nMain-Class: com.example.burpaes.AesBridgeExtension`nImplementation-Version: 0.15.6`nBuild-API: Official Montoya 2026.7`n`n"
     [IO.File]::WriteAllText((Join-Path (Get-Location) "build/official-manifest.mf"), $Manifest, [Text.Encoding]::ASCII)
-    & jar --create --file "build/libs/ReqResDecrypter-0.15.5.jar" --manifest "build/official-manifest.mf" -C "build/official-classes" com
+    & jar --create --file "build/libs/ReqResDecrypter-0.15.6.jar" --manifest "build/official-manifest.mf" -C "build/official-classes" com
     if ($LASTEXITCODE -ne 0) { throw "JAR作成に失敗しました" }
-    Write-Output "作成: build/libs/ReqResDecrypter-0.15.5.jar"
+    Write-Output "作成: build/libs/ReqResDecrypter-0.15.6.jar"
     Write-Output "実Burpでの受入検証はREADME.mdに従って実施してください。"
 } finally { Pop-Location }
