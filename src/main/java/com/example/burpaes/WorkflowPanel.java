@@ -63,7 +63,9 @@ final class WorkflowPanel {
         reset.addActionListener(e->{int row=row();if(row>=0)runtime.reset(tokens.get(row).id());});
         up.addActionListener(e->move(-1));down.addActionListener(e->move(1));
         for(JButton button:new JButton[]{add,edit,remove,duplicate,reset,up,down})buttons.add(button);
-        root.add(buttons,BorderLayout.WEST);
+        JPanel buttonRail=new JPanel(new BorderLayout());
+        buttonRail.add(buttons,BorderLayout.NORTH);
+        root.add(buttonRail,BorderLayout.WEST);
         runtime.setListener(values->SwingUtilities.invokeLater(()->{current=values;refresh();}));
     }
 

@@ -21,10 +21,13 @@ public final class UiRegressionTest {
             WorkflowPanel workflowPanel=new WorkflowPanel(ui.component(),actual::get,java.util.List::of,
                 new WorkflowRuntime(),ignored->{});
             Container workflowRoot=(Container)workflowPanel.component();
-            Component workflowButtons=((BorderLayout)workflowRoot.getLayout()).getLayoutComponent(BorderLayout.WEST);
-            check(workflowButtons instanceof JPanel,"workflow actions are placed left of the table");
-            check(((JPanel)workflowButtons).getLayout() instanceof GridLayout
-                &&((JPanel)workflowButtons).getComponentCount()==7,"workflow actions form one vertical column");
+            Component workflowRail=((BorderLayout)workflowRoot.getLayout()).getLayoutComponent(BorderLayout.WEST);
+            check(workflowRail instanceof JPanel,"workflow actions are placed left of the table");
+            Component workflowButtons=((BorderLayout)((JPanel)workflowRail).getLayout()).getLayoutComponent(BorderLayout.NORTH);
+            check(workflowButtons instanceof JPanel&&((JPanel)workflowButtons).getLayout() instanceof GridLayout
+                &&((JPanel)workflowButtons).getComponentCount()==7,"workflow actions form one compact vertical column");
+            workflowRoot.setSize(1000,700);workflowRoot.doLayout();((JPanel)workflowRail).doLayout();
+            check(workflowButtons.getHeight()<workflowRoot.getHeight()/2,"workflow buttons do not stretch to full height");
             ui.rulesModel.setValueAt(true,0,0);ui.rulesModel.setValueAt("^/api/test$",0,5);
             ui.rulesModel.addRow(new Object[]{false,"","","","","[INVALID","INVALID","","missing","INVALID","","missing"});
             check(ui.isDirty(),"draft status after edit");ui.applyDraft();check(!ui.isDirty()&&actual.get()==ui.activeConfig(),"apply snapshot and UI sync");
