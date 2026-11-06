@@ -403,16 +403,21 @@ public final class BridgeEngine {
             // Intruder STAGE (which represents unencrypted template content), a
             // SEALED request is already encrypted and can be handled by the normal
             // Scanner wire/plaintext path after removing its obsolete metadata.
-            if(scanner&&stage==null&&sealed!=null){
+            // Other tools keep the token in a tab or attack template, so they recover the
+            // same way once the session is gone. The normal path below still refuses
+            // plaintext unless that tool may encrypt it. Proxy has no valid token to lose.
+            if(stage==null&&sealed!=null&&(scanner||!proxy&&!liveSession(sealed,cfg))){
                 if(cfg==null||cfg.matching(request)==null)
-                    throw new IllegalArgumentException("CB-STAGE: Scannerの対象API設定がありません");
+                    throw new IllegalArgumentException("CB-STAGE: 対象API設定がありません");
                 request=request.without(SEALED);
                 sealed=null;
                 wire=request;
             }
             if(stage!=null||sealed!=null){
                 Session session=sessions.get(stage!=null?stage:sealed);
-                if(session==null||cfg==null||session.config!=cfg)throw new IllegalArgumentException("CB-STAGE: セッションが無効です。対象通信を送り直してください");
+                if(session==null||cfg==null||session.config!=cfg)throw new IllegalArgumentException(stage!=null
+                    ?"CB-STAGE: Intruderのセッションが無効です。右クリックの「Intruderへ送信」からやり直してください"
+                    :"CB-STAGE: セッションが無効です。対象通信を送り直してください");
                 if(scanner&&stage!=null&&session.template!=null){
                     scannerStagedTarget(request,session);
                     r=session.rule;
@@ -489,6 +494,10 @@ public final class BridgeEngine {
             flights.put(id,new Flight(cfg,r,proxy,System.currentTimeMillis()));
             return new Outgoing(wire,null);
         }catch(RuntimeException e){return new Outgoing(null,safeError(e));}
+    }
+    private boolean liveSession(String token,BridgeConfig cfg){
+        Session session=sessions.get(token);
+        return session!=null&&session.config==cfg;
     }
     private static String ruleInput(BridgeHttp.Request request,BridgeRule r){
         return r.requestLocation==Location.QUERY_PARAM?request.query():request.text();

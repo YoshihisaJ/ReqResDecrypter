@@ -26,7 +26,23 @@ public final class ScannerStageRegressionTest {
         BridgeHttp.Request repeater=engine.edit(original,cfg,r,"{\"GROUP_ID\":\"EDITED\"}");
         ok(repeater.header(BridgeEngine.SEALED)!=null,"repeater still uses an edit session token");
         BridgeConfig reloaded=new BridgeConfig(codec,List.of(r));engine.apply(reloaded);
-        ok(engine.outgoing(repeater,651,false,true,false).blocked(),"stale edit token remains blocked outside scanner");
+        // Repeater keeps the token in its tab, so resending must not need a new tab.
+        var resent=engine.outgoing(repeater,651,false,true,false);
+        ok(!resent.blocked()&&resent.request().header(BridgeEngine.SEALED)==null,"repeater recovers from a stale edit token");
+        ok(CryptoEnvelope.requestPlain(resent.request(),r,codec).contains("EDITED"),"recovered repeater request stays encrypted");
+        var plain=engine.outgoing(repeater.withText("{\"data\":\"typed-plain\"}"),6510,false,true,false);
+        ok(!plain.blocked()&&codec.decrypt(CryptoEnvelope.selected(plain.request().text(),JSON_FIELD,"/data")).equals("typed-plain"),
+            "plaintext behind a stale edit token is encrypted, never sent as-is");
+        var fromIntruder=engine.outgoing(repeater,6511,false,false,false);
+        ok(!fromIntruder.blocked()&&fromIntruder.request().header(BridgeEngine.SEALED)==null,"Intruder recovers ciphertext behind a stale edit token");
+        var intruderPlain=engine.outgoing(repeater.withText("{\"data\":\"typed-plain\"}"),6515,false,false,false);
+        ok(intruderPlain.blocked()&&intruderPlain.error().startsWith("CB-PLAIN"),"Intruder never sends plaintext behind a stale edit token");
+        ok(engine.outgoing(repeater,6512,true,true,false).blocked(),"Proxy keeps blocking a stale edit token");
+        ok(engine.outgoing(repeater.withPath("/unrelated"),6513,false,true,false).blocked(),"stale edit token outside the API rules stays blocked");
+        BridgeEngine stopped=new BridgeEngine();stopped.apply(cfg);
+        BridgeHttp.Request stoppedEdit=stopped.edit(original,cfg,r,"{\"GROUP_ID\":\"EDITED\"}");
+        stopped.apply(null);
+        ok(stopped.outgoing(stoppedEdit,6514,false,true,false).blocked(),"stale edit token stays blocked while stopped");
         var recovered=engine.outgoing(repeater,652,false,true,true);
         ok(!recovered.blocked(),"scanner can use an already-encrypted stale Repeater request");
         ok(recovered.request().header(BridgeEngine.SEALED)==null,"stale metadata stripped before wire");

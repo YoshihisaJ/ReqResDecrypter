@@ -378,14 +378,28 @@ public final class BridgeUi implements AutoCloseable {
         dirty=true;
         if(active!=null){
             BridgeConfig cfg=validateDraftFor(tokens);
-            onApply.accept(cfg);active=cfg;
+            String json=serializeSettings(true,tokens);
+            // Reapplying invalidates open Repeater, Intruder and Scanner sessions.
+            if(!keepsActiveConfig(json,tokens)){onApply.accept(cfg);active=cfg;}
             workflowRuntime.configure(tokens,true);
-            lastAppliedSettings=serializeSettings(true,tokens);
+            lastAppliedSettings=json;
         }else{
             workflowRuntime.configure(tokens,false);
             lastAppliedSettings=serializeSettings(false,tokens);
         }
         dirty=false;updateState();projectSaver.accept(lastAppliedSettings);
+    }
+
+    private boolean keepsActiveConfig(String json,List<WorkflowTokenRules.Token> tokens){
+        return lastAppliedSettings!=null
+            &&active.profiles().keySet().containsAll(WorkflowTokenRules.referencedProfiles(tokens))
+            &&withoutWorkflow(json).equals(withoutWorkflow(lastAppliedSettings));
+    }
+
+    private static String withoutWorkflow(String json){
+        Map<String,Object> state=jsonObject(MiniJson.parse(json));
+        state.remove("workflow");
+        return MiniJson.stringify(state);
     }
 
     private BridgeConfig validateDraftFor(List<WorkflowTokenRules.Token> tokens){

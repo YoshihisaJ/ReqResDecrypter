@@ -23,6 +23,6 @@ jar tf "$sdk" > build/sdk-contents.txt
 grep -Fxq 'burp/api/montoya/MontoyaApi.class' build/sdk-contents.txt || { echo 'Montoya API JARではありません' >&2; exit 1; }
 find src/main/java -name '*.java' > build/official-sources.txt
 javac --release 17 -Xlint:all -encoding UTF-8 -cp "$sdk" -d build/official-classes @build/official-sources.txt
-printf 'Manifest-Version: 1.0\nMain-Class: com.example.burpaes.AesBridgeExtension\nImplementation-Version: 0.15.8\nBuild-API: Official Montoya 2026.7\n\n' > build/official-manifest.mf
-jar --create --file build/libs/ReqResDecrypter-0.15.8.jar --manifest build/official-manifest.mf -C build/official-classes com
-printf '\n作成: build/libs/ReqResDecrypter-0.15.8.jar\n実Burpでの受入検証はREADME.mdに従って実施してください。\n'
+printf 'Manifest-Version: 1.0\nMain-Class: com.example.burpaes.AesBridgeExtension\nImplementation-Version: 0.15.9\nBuild-API: Official Montoya 2026.7\n\n' > build/official-manifest.mf
+jar --create --file build/libs/ReqResDecrypter-0.15.9.jar --manifest build/official-manifest.mf -C build/official-classes com
+printf '\n作成: build/libs/ReqResDecrypter-0.15.9.jar\n実Burpでの受入検証はREADME.mdに従って実施してください。\n'

@@ -19,6 +19,16 @@ public final class RuleOrderingUiRegressionTest {
         }
         return null;
     }
+    private static JTable findTable(Component c){
+        if(c instanceof JTable table)return table;
+        if(c instanceof Container parent){
+            for(Component child:parent.getComponents()){
+                JTable result=findTable(child);
+                if(result!=null)return result;
+            }
+        }
+        return null;
+    }
     private static Object[] rule(String path,boolean enabled){
         return new Object[]{enabled,"test.sample.com","https","443","GET",path,
             "QUERY_PARAM","REQ_PARAM","default","RAW_BODY","","default"};
@@ -83,6 +93,28 @@ public final class RuleOrderingUiRegressionTest {
                 ok(!Boolean.TRUE.equals(reopened.rulesModel.getValueAt(3,0)),"disabled last row restored");
                 ok(reopenedActive.get().matching(request("/test/submit")).pathExpression.equals("^/test/submit$"),"restored active engine order matches UI");
             }finally{reopened.close();}
+            // Reapplying invalidates open sessions, so a workflow-only edit must not do it.
+            WorkflowTokenRules.Scope take=new WorkflowTokenRules.Scope("https","test.sample.com","443","/test/submit",
+                "token=([a-z]+)","RESPONSE_BODY_REGEX","","",1,"");
+            WorkflowTokenRules.Scope update=new WorkflowTokenRules.Scope("https","test.sample.com","443","/test/getResult",
+                "token=([a-z]+)","","BODY_REGEX","",1,"");
+            WorkflowTokenRules.Token token=new WorkflowTokenRules.Token("t","T","t",true,
+                WorkflowTokenRules.NONE,WorkflowTokenRules.NONE,java.util.List.of(take),java.util.List.of(update));
+            @SuppressWarnings("unchecked") Map<String,Object> state=(Map<String,Object>)MiniJson.parse(appliedSaved);
+            state.put("workflow",WorkflowTokenRules.workflowJson(java.util.List.of(token)));
+            int[] applied={0};
+            BridgeUi edited=new BridgeUi(cfg->applied[0]++);
+            try{
+                edited.restoreProjectSettings(MiniJson.stringify(state));
+                int restored=applied[0];
+                JTable tokens=findTable(edited.workflowPanel.component());
+                tokens.getModel().setValueAt(false,0,0);
+                ok(!edited.workflowPanel.tokens().get(0).enabled(),"workflow edit committed");
+                ok(applied[0]==restored,"workflow-only edit keeps the applied config");
+                edited.rulesModel.setValueAt("^/test/changed$",0,5);
+                tokens.getModel().setValueAt(true,0,0);
+                ok(applied[0]==restored+1,"workflow edit still applies a pending rule change");
+            }finally{edited.close();}
         }finally{ui.close();}
         System.out.println("PASS: "+checks+" rule reordering/persistence UI assertions");
     }

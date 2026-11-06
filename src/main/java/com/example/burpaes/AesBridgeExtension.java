@@ -296,7 +296,7 @@ public final class AesBridgeExtension implements BurpExtension,HttpHandler,Audit
 
             BridgeEngine.Outgoing result=engine.outgoing(candidate,request.messageId(),toolType==ToolType.PROXY,implicitPlain,toolType==ToolType.SCANNER);
 
-            if(result.blocked()){failure("送信遮断",result.error());return RequestToBeSentAction.drop();}
+            if(result.blocked()){failure("送信遮断 "+toolType,result.error());return RequestToBeSentAction.drop();}
 
             return RequestToBeSentAction.continueWith(result.request()==before?request:apply(request,result.request()));
 
