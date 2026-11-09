@@ -1,6 +1,6 @@
 # Burp標準Macroとの連携
 
-ReqResDecrypter v0.15.9では、前処理通信の登録、順序、送信をBurp標準Macroに任せます。拡張の「ワークフロー」画面には、Tokenの取得元と反映先だけを登録します。
+ReqResDecrypter v0.15.10では、前処理通信の登録、順序、送信をBurp標準Macroに任せます。拡張の「ワークフロー」画面には、Tokenの取得元と反映先だけを登録します。
 
 ## 設定手順
 
