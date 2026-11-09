@@ -433,7 +433,7 @@ public final class AesBridgeExtension implements BurpExtension,HttpHandler,Audit
 
                 return apply(source,engine.scannerEdit(req,cfg,rule,mutated));
 
-            }catch(RuntimeException ex){failure("Scannerペイロードを遮断",BridgeEngine.safeError(ex));return apply(source,BridgeEngine.blockedPlaceholder(req));}
+            }catch(RuntimeException ex){failure("Scannerペイロードを遮断",BridgeEngine.safeError(ex));return apply(source,BridgeEngine.blockedPlaceholder(req,BridgeEngine.safeError(ex)));}
 
         }
 
@@ -539,7 +539,7 @@ public final class AesBridgeExtension implements BurpExtension,HttpHandler,Audit
 
                 SwingUtilities.invokeLater(()->{if(state==current)status.setText("送信遮断: "+BridgeEngine.safeError(ex));});
 
-                return apply(current.message().request(),BridgeEngine.blockedPlaceholder(current.base()));
+                return apply(current.message().request(),BridgeEngine.blockedPlaceholder(current.base(),BridgeEngine.safeError(ex)));
 
             }
 

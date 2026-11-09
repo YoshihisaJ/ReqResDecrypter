@@ -26,4 +26,12 @@ public record BridgeConfig(Map<String,AesCodec> profiles,List<BridgeRule> rules)
         if(c==null)throw new IllegalArgumentException("暗号プロファイルが見つかりません");
         return c;
     }
+
+    /** True when another config has identical keys and rules, so an edit session may survive a re-apply. */
+    public boolean sameCrypto(BridgeConfig other){
+        if(other==null||rules.size()!=other.rules.size()||!profiles.keySet().equals(other.profiles.keySet()))return false;
+        for(var e:profiles.entrySet())if(!e.getValue().sameCrypto(other.profiles.get(e.getKey())))return false;
+        for(int i=0;i<rules.size();i++)if(!rules.get(i).sameShape(other.rules.get(i)))return false;
+        return true;
+    }
 }

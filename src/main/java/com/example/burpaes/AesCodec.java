@@ -79,6 +79,12 @@ public final class AesCodec {
             throw new IllegalArgumentException("CTR/CFB/GCMではHEX_DOTは使えません。HEXまたはIV付き形式を選択してください");
     }
 
+    /** Same key, IV, algorithm, wire encoding and charset: two codecs that encrypt identically. */
+    boolean sameCrypto(AesCodec other){
+        return other!=null&&algorithm==other.algorithm&&encoding==other.encoding
+            &&charset.equals(other.charset)&&Arrays.equals(key,other.key)&&Arrays.equals(iv,other.iv);
+    }
+
     private static byte[] decodeKeyMaterial(String s,Format fmt,String label) {
         if(s==null||s.isEmpty())throw new IllegalArgumentException(label+"が未設定です");
         try {

@@ -87,9 +87,24 @@ public final class BridgeEngine {
     }
     /** Repeater never returns a plaintext HTTP request, even before the global handler. */
     public BridgeHttp.Request edit(BridgeHttp.Request original,BridgeConfig cfg,BridgeRule r,String plain){
-        if(cfg!=current||cfg==null||cfg.matching(original)!=r)throw new IllegalArgumentException("CB-CONFIG: 表示後に設定が変更されました。元の通信を開き直してください");
-        validateAuthority(original);BridgeHttp.Request encrypted=CryptoEnvelope.encrypt(original,r,cfg.crypto(r,true),plain);
-        return seal(encrypted,cfg,r);
+        BridgeConfig live=current;
+        if(cfg==live){
+            if(cfg==null||cfg.matching(original)!=r)throw new IllegalArgumentException("CB-CONFIG: 表示後に設定が変更されました。元の通信を開き直してください");
+            validateAuthority(original);BridgeHttp.Request encrypted=CryptoEnvelope.encrypt(original,r,cfg.crypto(r,true),plain);
+            return seal(encrypted,cfg,r);
+        }
+        // The edit tab holds a snapshot captured before a no-op re-apply (Apply, project
+        // reopen, workflow change). When key and rules are unchanged, re-encrypt with the
+        // live config and rule instead of forcing the user to reopen the request. A real
+        // change to the key or any rule still fails sameCrypto and is refused.
+        if(cfg==null||live==null||!cfg.sameCrypto(live))
+            throw new IllegalArgumentException("CB-CONFIG: 表示後に設定が変更されました。元の通信を開き直してください");
+        BridgeRule rule=live.matching(original);
+        if(rule==null||!rule.sameShape(r))
+            throw new IllegalArgumentException("CB-CONFIG: 表示後に設定が変更されました。元の通信を開き直してください");
+        validateAuthority(original);
+        BridgeHttp.Request encrypted=CryptoEnvelope.encrypt(original,rule,live.crypto(rule,true),plain);
+        return seal(encrypted,live,rule);
     }
     /** Scanner insertion points return already-encrypted wire requests without UI-session tokens. */
     public BridgeHttp.Request scannerEdit(BridgeHttp.Request original,BridgeConfig cfg,BridgeRule r,String plain){
@@ -99,13 +114,27 @@ public final class BridgeEngine {
         return CryptoEnvelope.encrypt(clean,r,cfg.crypto(r,true),plain);
     }
     public BridgeHttp.Request seal(BridgeHttp.Request encrypted,BridgeConfig cfg,BridgeRule r){return encrypted.withHeader(SEALED,remember(cfg,r,encrypted,null));}
-    public static BridgeHttp.Request blockedPlaceholder(BridgeHttp.Request original){return original.withBody(new byte[0]).withHeader(BLOCK,"1").framed();}
+    public static BridgeHttp.Request blockedPlaceholder(BridgeHttp.Request original,String reason){
+        String token=reason==null||reason.isBlank()?"1"
+            :URLEncoder.encode(reason.length()>250?reason.substring(0,250):reason,StandardCharsets.UTF_8);
+        return original.withBody(new byte[0]).withHeader(BLOCK,token).framed();
+    }
+    private static String blockedReason(String token){
+        if(token==null||token.isBlank()||token.equals("1"))return null;
+        try{String decoded=URLDecoder.decode(token,StandardCharsets.UTF_8).strip();return decoded.isEmpty()?null:decoded;}
+        catch(RuntimeException e){return null;}
+    }
     private static boolean internal(String n){String s=n.toLowerCase(Locale.ROOT);return s.startsWith("x-aesbridge-")||s.startsWith("x-cryptobridge-");}
     private static void validateInternal(BridgeHttp.Request r){
         for(BridgeHttp.Header h:r.headers())if(internal(h.name())&&!h.name().equalsIgnoreCase(STAGE)&&!h.name().equalsIgnoreCase(SEALED)&&!h.name().equalsIgnoreCase(BLOCK))throw new IllegalArgumentException("CB-STAGE: 未対応の内部ヘッダーです");
         for(String n:List.of(STAGE,SEALED,BLOCK))if(r.headerCount(n)>1)throw new IllegalArgumentException("CB-STAGE: 内部ヘッダーが重複しています");
         if(r.header(STAGE)!=null&&r.header(SEALED)!=null)throw new IllegalArgumentException("CB-STAGE: セッション指定が衝突しています");
-        if(r.header(BLOCK)!=null)throw new IllegalArgumentException("CB-EDIT: 編集内容を暗号化できません。復号タブのエラーを確認してください");
+        if(r.header(BLOCK)!=null){
+            String reason=blockedReason(r.header(BLOCK));
+            throw new IllegalArgumentException(reason==null
+                ?"CB-EDIT: 編集内容を暗号化できませんでした。平文編集タブ下部の状態表示を確認してください"
+                :"CB-EDIT: 編集内容を暗号化できませんでした（平文編集タブ）: "+reason);
+        }
     }
     public static void validateAuthority(BridgeHttp.Request r){
         if(!r.path().startsWith("/")||r.path().startsWith("//")||r.path().indexOf('\r')>=0||r.path().indexOf('\n')>=0)throw new IllegalArgumentException("CB-TARGET: 対象パスが不正です");

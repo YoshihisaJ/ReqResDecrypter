@@ -46,4 +46,12 @@ public final class BridgeRule {
         while(host.length()>1&&host.endsWith("."))host=host.substring(0,host.length()-1);
         return host;
     }
+    /** Same matching target and same encrypt/decrypt placement: the compiled pattern follows these fields. */
+    boolean sameShape(BridgeRule o){
+        return o!=null&&enabled==o.enabled&&host.equals(o.host)&&scheme.equals(o.scheme)
+            &&port.equals(o.port)&&method.equals(o.method)&&pathExpression.equals(o.pathExpression)
+            &&requestLocation==o.requestLocation&&responseLocation==o.responseLocation
+            &&requestField.equals(o.requestField)&&responseField.equals(o.responseField)
+            &&requestProfile.equals(o.requestProfile)&&responseProfile.equals(o.responseProfile);
+    }
 }
