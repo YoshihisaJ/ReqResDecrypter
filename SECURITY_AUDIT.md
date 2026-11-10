@@ -1,3 +1,17 @@
+## v0.15.11 ネイティブScanner探査の素通し（fail-open）
+
+Burp Scannerの標準挿入位置は、暗号化対象のパラメータを削除・改名・重複させたり、ヘッダーを改変したりして探査する。これらは拡張の「対象パラメータがちょうど1つ存在し、ヘッダーが整合する」前提を壊すため、従来は`BridgeEngine.outgoing`が`CB-PARAM`/`CB-INTRUDER`等で例外送出し、ハンドラが`drop()`していた。しかしドロップすると、その挿入位置をScannerは実際に撃てず、脆弱性を診断できない（カバレッジ欠落）。
+
+本版では**fail-open条件を厳密に限定して**素通しする。`outgoing`冒頭で`scannerNative = scanner && STAGE無 && SEALED無 && BLOCK無`を判定し、この条件のときに限り、暗号化処理で例外が出ても元リクエスト（メソッド引数そのもの、無改変）を`Outgoing(request,null)`として返す。ハンドラ側は`apply()`書き戻しが`CB-HDR`で失敗した場合も、同条件なら元リクエストを`continueWith`する。
+
+安全性の根拠（「平文を意図せず送信しない」との両立）:
+- `scannerNative`経路のフィールドに入るのは、(a) 元の暗号文（Scannerが値を触っていない）、または (b) Scanner自身の攻撃ペイロードのみ。**ユーザの平文秘密はbaseリクエストの暗号文としてしか存在せず、この経路には現れない**。したがって無改変転送で平文秘密が漏れることはない。
+- `STAGE`付き（拡張の挿入位置）は本文が平文テンプレートであり、絶対に素通ししない（条件から除外、従来どおりfail-closed）。`SEALED`/`BLOCK`はセッショントークンや編集状態を持つため同様に除外。
+- `scanner=false`（Repeater/Proxy/Intruder）は`scannerNative`が偽となり、従来どおり厳格に遮断する。
+- 素通し時は`flights`に登録しないため、対応する応答も`incoming`で素通しになり、Scannerは実サーバ応答をそのまま評価する。
+
+既存のScanner回帰（routing/boundary/percent/mutations/staged）で遮断を期待するケースは、すべて`STAGE`付きのstaged経路（曖昧な対象、接続先・メソッド変更、絶対URIパス等）であり、本変更後も遮断を維持することを確認した。新規`ScannerNativePassThroughRegressionTest`で、ネイティブ探査の削除/改名/重複が素通しされ平文（CH2612）が出ないこと、非Scanner・Proxyが厳格遮断されること、staged平文探査がfail-closedで転送リクエストを返さないことを確認した。実Burpでの受入確認は未実施。特に`CB-HDR`書き戻しフォールバックはコアテスト対象外（`AesBridgeExtension`は非コンパイル対象）であり、実機確認が必要。
+
 ## v0.15.10 設定再適用後の平文編集の扱い
 
 「平文編集」タブは、開いた時点の設定スナップショットを保持する。`edit()`はこれまで設定をオブジェクト同一性で検査していたため、鍵もルールも変えていない再適用（Apply・プロジェクト再オープン・ワークフロー編集）でもスナップショットが別物になり、編集した平文の暗号化を`CB-CONFIG`で弾いていた。

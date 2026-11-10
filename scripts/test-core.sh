@@ -27,3 +27,4 @@ java -Djava.awt.headless=true -cp build/core-tests com.example.burpaes.LeanRegre
 
 java -Djava.awt.headless=true -cp build/core-tests com.example.burpaes.ScannerRoutingRegressionTest
 java -Djava.awt.headless=true -cp build/core-tests com.example.burpaes.ReapplyEditSessionRegressionTest
+java -Djava.awt.headless=true -cp build/core-tests com.example.burpaes.ScannerNativePassThroughRegressionTest

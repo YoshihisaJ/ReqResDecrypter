@@ -420,6 +420,17 @@ public final class BridgeEngine {
     }
     public synchronized Outgoing outgoing(BridgeHttp.Request request,int id,boolean proxy,boolean allowPlaintext,boolean scanner){
         expire();String plain="";
+        // A native Scanner probe carries no extension metadata. Its target field
+        // holds only ciphertext or Scanner's own attack payload; the user's
+        // plaintext secret exists solely as the ciphertext in the base request and
+        // never appears here. So when such a probe cannot be encrypted (the field
+        // was removed, renamed, duplicated, or is otherwise unprocessable), forward
+        // it UNCHANGED instead of dropping it, so the insertion point is still
+        // exercised and scan coverage is not lost. A STAGE token means the body is
+        // a plaintext template that must never leave Burp unencrypted; SEALED/BLOCK
+        // carry a session token or editor state. All three keep the strict
+        // fail-closed path. Only Scanner fails open, and only with no metadata.
+        boolean scannerNative=scanner&&request.header(STAGE)==null&&request.header(SEALED)==null&&request.header(BLOCK)==null;
         try{
             validateInternal(request);
             if(!scanner)for(BridgeHttp.Header h:request.headers())if(h.hasLineBreak())
@@ -522,7 +533,13 @@ public final class BridgeEngine {
             if(flights.size()>=MAX_FLIGHTS&&!flights.containsKey(id))throw new IllegalArgumentException("CB-LIMIT: 未完了通信が4096件に達しました。並列数を下げてください");
             flights.put(id,new Flight(cfg,r,proxy,System.currentTimeMillis()));
             return new Outgoing(wire,null);
-        }catch(RuntimeException e){return new Outgoing(null,safeError(e));}
+        }catch(RuntimeException e){
+            // Fail open only for a native Scanner probe (see scannerNative above):
+            // forward it unmodified so the insertion point is still diagnosed. No
+            // flight is recorded, so its response passes through untouched too.
+            if(scannerNative)return new Outgoing(request,null);
+            return new Outgoing(null,safeError(e));
+        }
     }
     private boolean liveSession(String token,BridgeConfig cfg){
         Session session=sessions.get(token);

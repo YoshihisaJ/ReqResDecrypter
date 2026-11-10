@@ -298,7 +298,23 @@ public final class AesBridgeExtension implements BurpExtension,HttpHandler,Audit
 
             if(result.blocked()){failure("送信遮断 "+toolType,result.error());return RequestToBeSentAction.drop();}
 
-            return RequestToBeSentAction.continueWith(result.request()==before?request:apply(request,result.request()));
+            if(result.request()==before)return RequestToBeSentAction.continueWith(request);
+            try{
+                return RequestToBeSentAction.continueWith(apply(request,result.request()));
+            }catch(RuntimeException applyEx){
+                // Writing the reconciled request back into Burp can fail on a
+                // Scanner-mangled header that Montoya cannot round-trip (CB-HDR).
+                // For a native Scanner probe (no extension metadata) forward the
+                // probe unchanged rather than drop it, so header insertion points
+                // stay covered. BridgeEngine.outgoing already fails open on the
+                // same class of probe; this mirrors it for the write-back step.
+                boolean scannerNative=toolType==ToolType.SCANNER
+                    &&!request.hasHeader(BridgeEngine.STAGE)
+                    &&!request.hasHeader(BridgeEngine.SEALED)
+                    &&!request.hasHeader(BridgeEngine.BLOCK);
+                if(scannerNative){failure("Scanner素通し（書き戻し不可） "+toolType,BridgeEngine.safeError(applyEx));return RequestToBeSentAction.continueWith(request);}
+                throw applyEx;
+            }
 
         }catch(RuntimeException ex){failure("送信処理",BridgeEngine.safeError(ex));return RequestToBeSentAction.drop();}
 
