@@ -28,7 +28,3 @@ Repeater、Intruder、Scannerの暗号化・復号機能は、従来どおりAPI
 Tokenの取得と反映は、Take / Update Scopeに一致するMacro通信をHTTPハンドラーが自動処理します。詳しい設定は[WORKFLOW.md](WORKFLOW.md)を参照してください。
 
 Macro通信は拡張から送信しません。識別用ヘッダーも追加しません。Token取得に失敗した場合は、前回値を使わず、対象リクエストを変更せずに送信処理へ戻します。
-
-## 確認状況
-
-公式Montoya API 2026.7に対するコンパイルと既存の暗号化・Scanner回帰テストは実施済みです。Burp Community版およびProfessional版を使った実通信の確認は未実施です。
