@@ -1,4 +1,0 @@
-Token actionを確認しました: Macro結果=2件、ワークフロー=2件
-Macro途中のUpdate対象を検出しましたが、MontoyaのSessionHandlingActionには実行済み通信が渡されるため、途中Requestはここでは変更できません。最終リクエストへのTake / Updateは続行します。
-Token actionを確認しました: Macro結果=2件、ワークフロー=2件
-Macro途中のUpdate対象を検出しましたが、MontoyaのSessionHandlingActionには実行済み通信が渡されるため、途中Requestはここでは変更できません。最終リクエストへのTake / Updateは続行します。

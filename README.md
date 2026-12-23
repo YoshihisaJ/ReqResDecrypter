@@ -1,5 +1,16 @@
 # ReqResDecrypter v0.15.11
 
+**ReqResDecrypter** is a Burp Suite extension (Montoya API 2026.7) for inspecting, validating, and re-encrypting application-layer AES-protected HTTP requests and responses during **authorized web application security assessments and vulnerability triage**.
+
+### Key Capabilities
+- **Scoped Payload Decryption & Re-encryption:** Supports per-endpoint rules (Host, Path, Method, target parameter/body/header) and multiple AES profiles (CBC/ECB/CTR/CFB/GCM, configurable wire encodings, UTF-8 / Shift_JIS charsets).
+- **Fail-Closed Safety Guards:** Prevents accidental transmission of unencrypted plaintext when configuration or session state changes (documented with regression tests in [SECURITY_AUDIT.md](SECURITY_AUDIT.md)).
+- **Burp Tool & Macro Integration:** Enables plaintext inspection/editing in Repeater, insertion-point validation in Intruder/Scanner, and automated token extraction/update (`Take` / `Update`) with standard Burp Session Handling Macros ([WORKFLOW.md](WORKFLOW.md)).
+
+> **Intended Use:** Built strictly for authorized security auditing, defensive vulnerability verification, and patch validation on systems you own or have explicit permission to test.
+
+---
+
 ReqResDecrypterは、Burp Suite上で暗号化されたAPIのリクエストとレスポンスを扱うためのMontoya拡張です。AESで暗号化された値をBurp内では平文として編集・診断し、送信前に再暗号化します。
 
 ## ビルド
